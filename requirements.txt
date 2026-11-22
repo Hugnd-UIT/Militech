@@ -1,11 +1,11 @@
 openai>=3.28.0
 anthropic>=1.13.0
 PyYAML>=6.0.3
-json-repair>=0.63.4
 Jinja2>=3.1.0
 networkx>=3.0
 numpy>=1.26.0
 rapidfuzz>=3.0
+tomli>=2.0.0; python_version < '3.11'
 tree-sitter>=0.23.0
 tree-sitter-bash>=0.23.0
 tree-sitter-c>=0.23.0
@@ -20,3 +20,17 @@ tree-sitter-python>=0.23.0
 tree-sitter-ruby>=0.23.0
 tree-sitter-rust>=0.23.0
 tree-sitter-typescript>=0.23.0
+tree-sitter-elixir
+tree-sitter-hcl
+tree-sitter-julia
+tree-sitter-kotlin
+tree-sitter-language-pack
+tree-sitter-lua
+tree-sitter-objc
+tree-sitter-ocaml
+tree-sitter-powershell
+tree-sitter-scala
+tree-sitter-solidity
+tree-sitter-sql
+tree-sitter-swift
+tree-sitter-zig

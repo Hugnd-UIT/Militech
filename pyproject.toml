@@ -1,0 +1,77 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "militech"
+version = "0.1.0"
+description = "Multi-agent white-box vulnerability auditing framework"
+requires-python = ">=3.10"
+dependencies = [
+    "openai>=3.28.0",
+    "anthropic>=1.13.0",
+    "PyYAML>=6.0.3",
+    "Jinja2>=3.1.0",
+    "networkx>=3.0",
+    "numpy>=1.26.0",
+    "rapidfuzz>=3.0",
+    "tomli>=2.0.0; python_version < '3.11'",
+    "tree-sitter>=0.23.0",
+    "tree-sitter-bash>=0.23.0",
+    "tree-sitter-c>=0.23.0",
+    "tree-sitter-c-sharp>=0.23.0",
+    "tree-sitter-cpp>=0.23.0",
+    "tree-sitter-go>=0.23.0",
+    "tree-sitter-java>=0.23.0",
+    "tree-sitter-javascript>=0.23.0",
+    "tree-sitter-json>=0.23.0",
+    "tree-sitter-php>=0.23.0",
+    "tree-sitter-python>=0.23.0",
+    "tree-sitter-ruby>=0.23.0",
+    "tree-sitter-rust>=0.23.0",
+    "tree-sitter-typescript>=0.23.0",
+]
+
+[project.optional-dependencies]
+langs-extra = [
+    "tree-sitter-elixir",
+    "tree-sitter-hcl",
+    "tree-sitter-julia",
+    "tree-sitter-kotlin",
+    "tree-sitter-language-pack",
+    "tree-sitter-lua",
+    "tree-sitter-objc",
+    "tree-sitter-ocaml",
+    "tree-sitter-powershell",
+    "tree-sitter-scala",
+    "tree-sitter-solidity",
+    "tree-sitter-sql",
+    "tree-sitter-swift",
+    "tree-sitter-zig",
+]
+docs = [
+    "markdownify",
+    "openpyxl",
+    "pypdf",
+    "python-docx",
+]
+graph-extras = [
+    "graspologic",
+    "matplotlib",
+]
+all = [
+    "militech[langs-extra,docs,graph-extras]",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = [
+    "agents*",
+    "benchmark*",
+    "docker*",
+    "graphify*",
+    "models*",
+    "src*",
+    "tools*",
+    "utils*",
+]
