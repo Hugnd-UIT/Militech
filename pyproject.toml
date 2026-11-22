@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "militech"
 version = "0.1.0"
-description = "Multi-agent white-box vulnerability auditing framework"
+description = "Multi-agent system that hunts and exploits vulnerabilities across entire repositories"
 requires-python = ">=3.10"
 dependencies = [
     "openai>=3.28.0",
