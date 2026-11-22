@@ -16,6 +16,12 @@ dependencies = [
     "numpy>=1.26.0",
     "rapidfuzz>=3.0",
     "tomli>=2.0.0; python_version < '3.11'",
+    "graspologic",
+    "matplotlib",
+    "markdownify",
+    "openpyxl",
+    "pypdf",
+    "python-docx",
     "tree-sitter>=0.23.0",
     "tree-sitter-bash>=0.23.0",
     "tree-sitter-c>=0.23.0",
@@ -30,10 +36,6 @@ dependencies = [
     "tree-sitter-ruby>=0.23.0",
     "tree-sitter-rust>=0.23.0",
     "tree-sitter-typescript>=0.23.0",
-]
-
-[project.optional-dependencies]
-langs-extra = [
     "tree-sitter-elixir",
     "tree-sitter-hcl",
     "tree-sitter-julia",
@@ -48,19 +50,6 @@ langs-extra = [
     "tree-sitter-sql",
     "tree-sitter-swift",
     "tree-sitter-zig",
-]
-docs = [
-    "markdownify",
-    "openpyxl",
-    "pypdf",
-    "python-docx",
-]
-graph-extras = [
-    "graspologic",
-    "matplotlib",
-]
-all = [
-    "militech[langs-extra,docs,graph-extras]",
 ]
 
 [tool.setuptools.packages.find]

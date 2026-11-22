@@ -6,6 +6,12 @@ networkx>=3.0
 numpy>=1.26.0
 rapidfuzz>=3.0
 tomli>=2.0.0; python_version < '3.11'
+graspologic
+matplotlib
+markdownify
+openpyxl
+pypdf
+python-docx
 tree-sitter>=0.23.0
 tree-sitter-bash>=0.23.0
 tree-sitter-c>=0.23.0
