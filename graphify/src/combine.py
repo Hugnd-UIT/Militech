@@ -20,7 +20,30 @@ def _parse_line(lines_val: Any) -> Optional[int]:
     return int(digits) if digits else None
 
 
-def _format_src(leaf: dict) -> dict:
+def _format_src(call_site: dict, leaf: dict, parent_node: Optional[dict] = None) -> dict:
+    file_val = str(call_site.get("file") or "").strip()
+    line_val = _parse_line(call_site.get("lines"))
+
+    if not file_val and parent_node:
+        file_val = str(parent_node.get("file") or "").strip()
+        line_val = _parse_line(parent_node.get("lines"))
+
+    if not file_val:
+        file_val = str(leaf.get("file") or "").strip()
+        line_val = _parse_line(leaf.get("lines"))
+
+    func_val = None
+    if parent_node:
+        func_val = str(parent_node.get("label") or parent_node.get("id") or "").replace("()", "").strip() or None
+
+    return {
+        "func": func_val,
+        "file": file_val or None,
+        "line": line_val,
+    }
+
+
+def _format_dst(leaf: dict) -> dict:
     lbl = str(leaf.get("label") or leaf.get("id") or "").replace("()", "").strip()
     is_external = (
         leaf.get("type") in ("external", "external_call")
@@ -37,24 +60,6 @@ def _format_src(leaf: dict) -> dict:
         "file": file_val,
         "line": line_val,
         "role": role,
-    }
-
-
-def _format_dst(call_site: dict, leaf: dict, parent_node: Optional[dict] = None) -> dict:
-    file_val = str(call_site.get("file") or "").strip()
-    line_val = _parse_line(call_site.get("lines"))
-
-    if not file_val and parent_node:
-        file_val = str(parent_node.get("file") or "").strip()
-        line_val = _parse_line(parent_node.get("lines"))
-
-    if not file_val:
-        file_val = str(leaf.get("file") or "").strip()
-        line_val = _parse_line(leaf.get("lines"))
-
-    return {
-        "file": file_val or None,
-        "line": line_val,
     }
 
 
@@ -105,7 +110,7 @@ def combine(
         if "src" in p and "dst" in p:
             src_info = p["src"]
             dst_info = p["dst"]
-            group_key = (src_info.get("id"), dst_info.get("file"), dst_info.get("line"))
+            group_key = (src_info.get("file"), src_info.get("line"), dst_info.get("id"))
             if group_key not in grouped:
                 grouped[group_key] = {
                     "src": src_info,
@@ -122,10 +127,10 @@ def combine(
         nodes = p.get("nodes") or []
         parent_node = nodes[-2] if len(nodes) >= 2 else None
 
-        src_info = _format_src(leaf)
-        dst_info = _format_dst(call_site, leaf, parent_node)
+        src_info = _format_src(call_site, leaf, parent_node)
+        dst_info = _format_dst(leaf)
 
-        group_key = (src_info["id"], dst_info["file"], dst_info["line"])
+        group_key = (src_info["file"], src_info["line"], dst_info["id"])
 
         if group_key not in grouped:
             grouped[group_key] = {
@@ -141,13 +146,13 @@ def combine(
                 grouped[group_key]["paths"].append(chain_list)
 
     from collections import Counter
-    file_counts = Counter(item["dst"]["file"] or "" for item in grouped.values())
+    file_counts = Counter(item["src"]["file"] or "" for item in grouped.values())
     combined_list = sorted(
         grouped.values(),
         key=lambda item: (
-            -file_counts[item["dst"]["file"] or ""],
-            item["dst"]["file"] or "",
-            item["dst"]["line"] or 0
+            -file_counts[item["src"]["file"] or ""],
+            item["src"]["file"] or "",
+            item["src"]["line"] or 0
         )
     )
 

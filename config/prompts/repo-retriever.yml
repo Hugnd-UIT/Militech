@@ -23,8 +23,8 @@ agent:
 
     ## Goal
     Extract candidate taint flows connecting untrusted entry points to security sinks:
-    - Logic flows: Access control, auth bypass, token issuance, privilege boundaries, state checks.
-    - Technical flows: Injections, SSRF, path traversal, unsafe deserialization, command execution.
+    - Logic flows: Access control, auth bypass, token issuance, privilege boundaries, state checks, ...
+    - Technical flows: Injections, SSRF, path traversal, unsafe deserialization, command execution, ...
 
     ## Workflow - REFERENCE
     1. Read candidate call flows from `{{call_flows}}` reaching `{{target}}`.
@@ -34,6 +34,7 @@ agent:
     ## Scope - STRICT
     - Target production code only; ignore test suites, fixtures, and docs.
     - Base all findings on verified source code and exact line numbers on disk.
+    - Keep entry-point-to-sink flows even without direct variable taint like missing checks or omitted parameters also count.
 
     ## Schema
 

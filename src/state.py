@@ -111,7 +111,7 @@ class State:
                     if target_file is None:
                         try:
                             obj = json.loads(line)
-                            target_file = str(obj.get("dst", {}).get("file") or "").replace("\\", "/").strip().lstrip("/")
+                            target_file = str(obj.get("src", {}).get("file") or "").replace("\\", "/").strip().lstrip("/")
                         except Exception:
                             pass
 
@@ -176,8 +176,8 @@ class State:
                 obj = json.loads(line)
             except Exception:
                 continue
-            dst_f = str(obj.get("dst", {}).get("file") or "").replace("\\", "/").strip().lstrip("/")
-            if dst_f == norm_target or dst_f.endswith(norm_target) or norm_target.endswith(dst_f):
+            src_f = str(obj.get("src", {}).get("file") or "").replace("\\", "/").strip().lstrip("/")
+            if src_f == norm_target or src_f.endswith(norm_target) or norm_target.endswith(src_f):
                 matched_lines.append(line)
 
         if not matched_lines:

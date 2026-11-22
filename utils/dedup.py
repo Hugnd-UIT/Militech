@@ -179,12 +179,12 @@ def filter(flows):
 
         src = f.get("src", {}) or {}
         dst = f.get("dst", {}) or {}
-        func = str(src.get("func") or src.get("id") or "").strip()
+        func = str(dst.get("func") or dst.get("id") or "").strip()
         fn_lower = func.lower()
-        raw_dst_file = str(dst.get("file") or "")
-        dst_file = raw_dst_file.lower()
+        raw_src_file = str(src.get("file") or "")
+        src_file = raw_src_file.lower()
 
-        if raw_dst_file and is_non_prod(raw_dst_file):
+        if raw_src_file and is_non_prod(raw_src_file):
             continue
 
         orig_paths = f.get("paths") or []
@@ -195,7 +195,7 @@ def filter(flows):
             f = {**f, "paths": prod_paths}
 
         is_dangerous = any(s in fn_lower for s in DANGEROUS_STEMS)
-        is_internal = any(dst_file.endswith(ext) for ext in (".c", ".cpp", ".cc", ".h")) and (
+        is_internal = any(src_file.endswith(ext) for ext in (".c", ".cpp", ".cc", ".h")) and (
             func.startswith(("fr_", "rad_", "rlm_", "eap_", "tls_", "pair_"))
             or any(func.endswith(p) for p in ("_exec", "_eval", "_send", "_recv", "_parse", "_alloc", "_free"))
         )
@@ -205,7 +205,7 @@ def filter(flows):
             if func in SAFE_FUNCS or fn_lower in SAFE_FUNCS or last_part in SAFE_FUNCS or last_part.lower() in SAFE_FUNCS:
                 continue
 
-        key = (dst.get("file"), dst.get("line"), func)
+        key = (src.get("file"), src.get("line"), func)
         if key in seen:
             existing = seen[key]
             merged = _clean_prod_paths(
@@ -240,10 +240,10 @@ def pending_files(flows_path, done_files=None):
             obj = json.loads(line)
         except Exception:
             continue
-        dst_f = str(obj.get("dst", {}).get("file") or "").replace("\\", "/").strip().lstrip("/")
-        if not dst_f or is_non_prod(dst_f) or dst_f in done_norm:
+        src_f = str(obj.get("src", {}).get("file") or "").replace("\\", "/").strip().lstrip("/")
+        if not src_f or is_non_prod(src_f) or src_f in done_norm:
             continue
-        counts[dst_f] = counts.get(dst_f, 0) + 1
+        counts[src_f] = counts.get(src_f, 0) + 1
 
     pending = [
         {"file": fpath, "flow_count": cnt}
