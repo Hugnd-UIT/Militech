@@ -20,6 +20,7 @@ agent:
     - Call graph: {{nodes}} functions, {{edges}} call edges at {{call_graph}}
     - Call flows: Candidate flows at {{call_flows}}
     - Taint flows: Output file at {{taint_flows}}
+    - SAST findings: {{findings}}
 
     ## Goal
     Extract candidate taint flows connecting untrusted entry points to security sinks:

@@ -127,6 +127,14 @@ class Militech:
         except Exception as e:
             self.log.warning(f"Graphify: {e}")
 
+        self.log.info("=== SAST ===")
+        try:
+            import tools.sast
+            sast_res = tools.sast.scan(self.repo, out_path=self.state.sast_path())
+            self.log.info(f"Semgrep: {len(sast_res.get('results', []))} findings -> {self.state.sast_path()}")
+        except Exception as e:
+            self.log.warning(f"SAST: {e}")
+
         try:
             import utils.fuzz
             self.state.harness = utils.fuzz.check(self.repo, self.state.cache_dir)

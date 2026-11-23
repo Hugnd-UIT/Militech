@@ -14,7 +14,7 @@ class VulnDebatorAgent(BaseAgent):
             provider_cls=provider_cls,
         )
 
-    def run(self, repo, taint_flow, hypothesis, defense=None):
+    def run(self, repo, taint_flow, hypothesis, findings="/outputs/sast/findings.json", defense=None):
         hyp_str = json.dumps(hypothesis, indent=2, ensure_ascii=False) if isinstance(hypothesis, (dict, list)) else str(hypothesis or "")
         flow_str = json.dumps(taint_flow, indent=2, ensure_ascii=False) if isinstance(taint_flow, (dict, list)) else str(taint_flow or "")
         if isinstance(defense, dict):
@@ -54,6 +54,7 @@ class VulnDebatorAgent(BaseAgent):
                 repo=str(repo),
                 hypothesis=hyp_str,
                 taint_flow=flow_str,
+                findings=str(findings),
             )
             self.messages = [
                 {"role": "system", "content": self.system_prompt},

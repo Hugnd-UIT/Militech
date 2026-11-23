@@ -103,6 +103,7 @@ class RepoRetrieverAgent(BaseAgent):
         chunk_input_path,
         chunk_output_path,
         call_graph_path="/outputs/graph/call-graph.json",
+        findings="/outputs/sast/findings.json",
         start_flow_idx=1,
         task_hint=None,
     ):
@@ -127,6 +128,7 @@ class RepoRetrieverAgent(BaseAgent):
             call_graph=str(call_graph_path),
             call_flows=str(chunk_input_path),
             taint_flows=str(chunk_output_path),
+            findings=str(findings),
         )
 
         if task_hint:

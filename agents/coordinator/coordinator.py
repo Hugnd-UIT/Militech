@@ -341,6 +341,7 @@ class CoordinatorAgent(BaseAgent):
             chunk_input_path=self.state.to_container_path(chunk["input_file"]),
             chunk_output_path=self.state.to_container_path(chunk["output_file"]),
             call_graph_path=self.state.to_container_path(self.state.call_graph_path()),
+            findings=self.state.to_container_path(self.state.sast_path()),
             start_flow_idx=self.state.next_flow_index(),
             task_hint=task_hint,
         )
@@ -374,6 +375,8 @@ class CoordinatorAgent(BaseAgent):
         decision = "REVISE"
         last_round = 1
 
+        sast_findings = self.state.to_container_path(self.state.sast_path())
+
         # Debate rounds
         for round_idx in range(1, self.max_debate_rounds + 1):
             last_round = round_idx
@@ -381,6 +384,7 @@ class CoordinatorAgent(BaseAgent):
                 self.repo_path,
                 flow_obj,
                 hypotheses=self.state.to_container_path(hyp_path),
+                findings=sast_findings,
                 feedback=feedback,
             )
             if not isinstance(last_hyp, dict):
@@ -393,6 +397,7 @@ class CoordinatorAgent(BaseAgent):
                 self.repo_path,
                 flow_obj,
                 last_hyp,
+                findings=sast_findings,
                 defense=last_hyp if round_idx > 1 else None,
             )
             if not isinstance(last_debate, dict):

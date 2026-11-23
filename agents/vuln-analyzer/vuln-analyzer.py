@@ -18,6 +18,7 @@ class VulnAnalyzerAgent(BaseAgent):
         repo, 
         taint_flow, 
         hypotheses="hypotheses.json", 
+        findings="/outputs/sast/findings.json",
         feedback=None
     ):
         if isinstance(feedback, dict):
@@ -59,6 +60,7 @@ class VulnAnalyzerAgent(BaseAgent):
                 repo=str(repo),
                 taint_flow=flow_str,
                 hypotheses=hypotheses,
+                findings=str(findings),
             )
             self.messages = [
                 {"role": "system", "content": self.system_prompt},

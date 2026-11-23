@@ -29,6 +29,7 @@ class State:
         self.build_dir = self.outputs_path / "build"
         self.cache_dir = self.outputs_path / "cache"
         self.graph_dir = self.outputs_path / "graph"
+        self.sast_dir = self.outputs_path / "sast"
         self.hypothesis_dir = self.outputs_path / "hypothesis"
         self.approved_dir = self.hypothesis_dir / "approved"
         self.rejected_dir = self.hypothesis_dir / "rejected"
@@ -53,6 +54,7 @@ class State:
             self.build_dir,
             self.cache_dir,
             self.graph_dir,
+            self.sast_dir,
             self.approved_dir,
             self.rejected_dir,
             self.disputed_dir,
@@ -62,7 +64,7 @@ class State:
             d.mkdir(parents=True, exist_ok=True)
 
     def check_structure(self) -> tuple[bool, list[str]]:
-        expected = {"build", "cache", "graph", "hypothesis", "pov", "report"}
+        expected = {"build", "cache", "graph", "sast", "hypothesis", "pov", "report"}
         missing = sorted(d for d in expected if not (self.outputs_path / d).is_dir())
         extra = sorted(
             p.name for p in self.outputs_path.iterdir()
@@ -87,6 +89,9 @@ class State:
 
     def call_flows_path(self) -> Path:
         return self.graph_dir / "call-flows.jsonl"
+
+    def sast_path(self) -> Path:
+        return self.sast_dir / "findings.json"
 
     def get_chunks(self) -> list[dict]:
         chunks = []
