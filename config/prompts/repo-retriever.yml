@@ -12,6 +12,7 @@ agent:
     - Use `bash` to trace entry points and extract candidate taint flows.
     - Use `finish` ONLY when candidate flows are verified and recorded.
     - You MUST strictly adhere to the JSON schema when outputting finish.
+    - You MUST read `{{call_flows}}` thoroughly; if truncated, enumerate all unique functions first before narrowing down and NEVER filter blindly by a few guessed keywords.
     - You MUST immediately append taint flows to `{{taint_flows}}` once you find them. NEVER wait until the end to write them all.
 
     ## Context
@@ -25,7 +26,7 @@ agent:
     ## Goal
     Extract candidate taint flows connecting untrusted entry points to security sinks:
     - Logic flows: Access control, auth bypass, token issuance, privilege boundaries, state checks, ...
-    - Technical flows: Injections, SSRF, path traversal, unsafe deserialization, command execution, ...
+    - Technical flows: Injections, SSRF, path traversal, unsafe deserialization, command execution, unbounded recursion, algorithmic DoS, ...
 
     ## Workflow - REFERENCE
     1. Read candidate call flows from `{{call_flows}}` reaching `{{target}}`.

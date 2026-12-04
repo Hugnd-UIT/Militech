@@ -110,8 +110,6 @@ SAFE_FUNCS = {
     "RawConfigParser", "ConfigParser", "ArgumentParser", "add_argument", "parse_args",
     "sizeof", "strlen", "isdigit", "isalpha", "isalnum", "isspace",
     "isupper", "islower", "toupper", "tolower", "abs", "labs",
-    "strcmp", "strncmp", "memcmp", "atoi", "atol", "atof", "strchr",
-    "strrchr", "strstr",
     "getClass", "equals", "hashCode", "toString", "valueOf", "length",
     "size", "isEmpty", "contains", "compareTo", "Math.abs", "Math.min",
     "typeof", "Array.isArray", "Object.keys", "Object.values",
@@ -276,6 +274,9 @@ def pending_files(flows_path, done_files=None, sast_path=None, target_files=None
             dst = obj.get("dst") or {}
             dst_fn = str(dst.get("func") or dst.get("id") or "").lower()
             matched = {s for s in DANGEROUS_STEMS if s in dst_fn}
+            src_fn = str(obj.get("src", {}).get("func") or "").lower()
+            if src_fn and src_fn == dst_fn:
+                matched.add("__recursion__")
             if matched:
                 danger_stems.setdefault(src_f, set()).update(matched)
 
