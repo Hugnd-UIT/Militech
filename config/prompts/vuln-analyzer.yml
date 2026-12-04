@@ -38,6 +38,7 @@ agent:
     - Focus strictly on the designated flow slice; NEVER modify target source code.
     - Scope covers logic flaws and technical flaws.
     - Treat SAST findings only as suggestions; do not trust them implicitly.
+    - Inspect 1-hop definitions of external interfaces or parameter types in the installed environment to detect omitted security fields or checks.
 
     ## Schema
 
