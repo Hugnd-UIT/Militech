@@ -104,7 +104,7 @@ SAFE_FUNCS = {
     "Exception", "ValueError", "TypeError", "KeyError", "IndexError",
     "RuntimeError", "StopIteration", "super", "super.__setitem__",
     "logging.basicConfig", "logging.getLogger", "logger.debug", "logger.info",
-    "print", "sys.exit", "encode", "decode", "items", "keys", "values",
+    "print", "sys.exit", "encode", "decode", "items", "keys",  "values",
     "append", "extend", "pop", "insert", "clear", "update", "rstrip", "lstrip",
     "sleep", "strftime", "datetime", "now", "utcnow", "basename", "dirname",
     "RawConfigParser", "ConfigParser", "ArgumentParser", "add_argument", "parse_args",
@@ -220,38 +220,86 @@ def filter(flows):
     return cleaned
 
 
-def pending_files(flows_path, done_files=None):
-    """Group filtered call-flows by file and return pending files."""
+def _sast_counts_by_file(sast_path):
     import json
     from pathlib import Path
     from utils.skip import is_non_prod
 
-    path = Path(flows_path)
-    if not path.exists():
-        return []
+    counts = {}
+    p = Path(sast_path) if sast_path else None
+    if not p or not p.exists():
+        return counts
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return counts
+
+    for r in data.get("results", []):
+        rel = str(r.get("path") or "").replace("\\", "/").strip().lstrip("/")
+        if rel and not is_non_prod(rel):
+            counts[rel] = counts.get(rel, 0) + 1
+    return counts
+
+
+def pending_files(flows_path, done_files=None, sast_path=None, target_files=None):
+    """
+    Group filtered call-flows and SAST-only files by file and rank fairly.
+    """
+    
+    import json
+    from pathlib import Path
+    from utils.skip import is_non_prod
 
     done_norm = {str(f).replace("\\", "/").strip().lstrip("/") for f in (done_files or [])}
+    target_norm = (
+        {str(f).replace("\\", "/").strip().lstrip("/") for f in target_files if f}
+        if target_files else None
+    )
+    sast_counts = _sast_counts_by_file(sast_path)
+
     counts = {}
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        try:
-            obj = json.loads(line)
-        except Exception:
-            continue
-        src_f = str(obj.get("src", {}).get("file") or "").replace("\\", "/").strip().lstrip("/")
-        if not src_f or is_non_prod(src_f) or src_f in done_norm:
-            continue
-        counts[src_f] = counts.get(src_f, 0) + 1
+    danger_stems = {}
+    path = Path(flows_path)
+    if path.exists():
+        for raw_line in path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+            except Exception:
+                continue
+            src_f = str(obj.get("src", {}).get("file") or "").replace("\\", "/").strip().lstrip("/")
+            if not src_f or is_non_prod(src_f) or src_f in done_norm:
+                continue
+            counts[src_f] = counts.get(src_f, 0) + 1
+            dst = obj.get("dst") or {}
+            dst_fn = str(dst.get("func") or dst.get("id") or "").lower()
+            matched = {s for s in DANGEROUS_STEMS if s in dst_fn}
+            if matched:
+                danger_stems.setdefault(src_f, set()).update(matched)
+
+    all_files = set(counts) | {f for f in sast_counts if f not in done_norm}
+    if target_norm is not None:
+        all_files = {
+            f for f in all_files
+            if any(f == t or f.endswith(t) or t.endswith(f) for t in target_norm)
+        }
 
     pending = [
-        {"file": fpath, "flow_count": cnt}
-        for fpath, cnt in counts.items()
+        {
+            "file": fpath,
+            "flow_count": counts.get(fpath, 0),
+            "sast_hits": sast_counts.get(fpath, 0),
+            "danger_kinds": len(danger_stems.get(fpath, ())),
+        }
+        for fpath in all_files
     ]
     pending.sort(
         key=lambda item: (
-            0 if item["file"].startswith("src/") else 1,
+            0 if item["sast_hits"] > 0 else 1,
+            -item["sast_hits"],
+            -item["danger_kinds"],
             -item["flow_count"],
             item["file"],
         )

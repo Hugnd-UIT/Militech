@@ -120,6 +120,13 @@ class State:
                         except Exception:
                             pass
 
+            if target_file is None and (cdir / "meta.json").exists():
+                try:
+                    meta = json.loads((cdir / "meta.json").read_text(encoding="utf-8"))
+                    target_file = str(meta.get("target_file") or "").replace("\\", "/").strip().lstrip("/") or None
+                except Exception:
+                    pass
+
             flows = []
             if out_file.exists():
                 for line in out_file.read_text(encoding="utf-8").splitlines():
@@ -160,32 +167,46 @@ class State:
 
     def pending_files(self) -> list[dict]:
         done = [c["target_file"] for c in self.get_chunks() if c["target_file"]]
-        return _pending_files(self.call_flows_path(), done_files=done)
+        return _pending_files(
+            self.call_flows_path(),
+            done_files=done,
+            sast_path=self.sast_path(),
+        )
 
     def create_chunk(self, target_file: str) -> dict | None:
         flows_file = self.call_flows_path()
-        if not flows_file.exists():
-            return None
-
         norm_target = str(target_file).replace("\\", "/").strip().lstrip("/")
         for existing in self.get_chunks():
             if existing["target_file"] == norm_target:
                 return existing
 
         matched_lines = []
-        for raw in flows_file.read_text(encoding="utf-8").splitlines():
-            line = raw.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except Exception:
-                continue
-            src_f = str(obj.get("src", {}).get("file") or "").replace("\\", "/").strip().lstrip("/")
-            if src_f == norm_target or src_f.endswith(norm_target) or norm_target.endswith(src_f):
-                matched_lines.append(line)
+        if flows_file.exists():
+            for raw in flows_file.read_text(encoding="utf-8").splitlines():
+                line = raw.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except Exception:
+                    continue
+                src_f = str(obj.get("src", {}).get("file") or "").replace("\\", "/").strip().lstrip("/")
+                if src_f == norm_target or src_f.endswith(norm_target) or norm_target.endswith(src_f):
+                    matched_lines.append(line)
 
-        if not matched_lines:
+        has_sast = False
+        if not matched_lines and self.sast_path().exists():
+            try:
+                sast_data = json.loads(self.sast_path().read_text(encoding="utf-8"))
+                for r in sast_data.get("results", []):
+                    rf = str(r.get("path") or "").replace("\\", "/").strip().lstrip("/")
+                    if rf == norm_target or rf.endswith(norm_target) or norm_target.endswith(rf):
+                        has_sast = True
+                        break
+            except Exception:
+                pass
+
+        if not matched_lines and not has_sast:
             return None
 
         num = self.next_chunk_num()
@@ -193,7 +214,12 @@ class State:
         cdir.mkdir(parents=True, exist_ok=True)
         in_file = cdir / f"chunk-flow-{num}.jsonl"
         out_file = cdir / f"taint-flow-{num}.jsonl"
-        in_file.write_text("\n".join(matched_lines) + "\n", encoding="utf-8")
+        in_file.write_text(("\n".join(matched_lines) + "\n") if matched_lines else "", encoding="utf-8")
+        if not matched_lines:
+            (cdir / "meta.json").write_text(
+                json.dumps({"target_file": norm_target, "sast_only": True}, indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
 
         return {
             "chunk_id": cdir.name,
