@@ -68,7 +68,7 @@ agent:
     {
       "agent": "<string: repo-builder | repo-retriever | vuln-analyzer | vuln-debator | pov-generator | pov-verifier>",
       "target_file": "<string or null: path to file for agents>",
-      "flow_id": "<string or null: flows for analyzer, debator, generator, or verifier>",
+      "flow_id": "<string or null: specific flow_id for retriever stitch, analyzer, debator, generator, or verifier>",
       "task": "<string or null: instructions for builder or retriever>"
     }
     ```
@@ -151,7 +151,7 @@ agent:
     You have only {{remaining}} turns left out of {{total}}.
     Wrap up remaining pending reports and call `finish`.
 
-  step-limit: 200
+  step-limit: 1000
   cost-limit: 15
 
 environment:

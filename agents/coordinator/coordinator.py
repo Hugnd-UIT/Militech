@@ -149,14 +149,7 @@ class CoordinatorAgent(BaseAgent):
             })
         else:
             for c in chunks:
-                flow_ids = [f.get("id") for f in c["flows"] if f.get("id")]
-                if c["retrieved"]:
-                    sub_tasks.append({
-                        "task_name": "Check flows retrieval",
-                        "status": "SUCCESS",
-                        "details": f"Chunk {c['chunk_id']} ({c['target_file']}) retrieved {len(flow_ids)} flows {flow_ids}.",
-                    })
-                else:
+                if not c["retrieved"]:
                     any_pending = True
                     sub_tasks.append({
                         "task_name": "Check flows retrieval",
@@ -168,25 +161,7 @@ class CoordinatorAgent(BaseAgent):
         for c_id, flow in all_flows:
             fid = str(flow.get("id") or "")
             num = _num_suffix(fid)
-            if num in approved:
-                sub_tasks.append({
-                    "task_name": "Check hypothesis",
-                    "status": "SUCCESS",
-                    "details": f"{fid} ({c_id}) VULNERABLE",
-                })
-            elif num in disputed:
-                sub_tasks.append({
-                    "task_name": "Check hypothesis",
-                    "status": "SUCCESS",
-                    "details": f"{fid} ({c_id}) DISPUTED. Run PoV to arbitrate.",
-                })
-            elif num in rejected:
-                sub_tasks.append({
-                    "task_name": "Check hypothesis",
-                    "status": "SUCCESS",
-                    "details": f"{fid} ({c_id}) BENIGN",
-                })
-            else:
+            if num not in approved and num not in disputed and num not in rejected:
                 any_pending = True
                 sub_tasks.append({
                     "task_name": "Check hypothesis",
@@ -203,19 +178,7 @@ class CoordinatorAgent(BaseAgent):
             p_status = str(res.get("status", "PENDING")).upper()
             in_disputed = num in disputed and num not in approved
 
-            if p_status == "CONFIRMED":
-                sub_tasks.append({
-                    "task_name": "Check PoV",
-                    "status": "SUCCESS",
-                    "details": f"{fid} PoV CONFIRMED.",
-                })
-            elif p_status == "UNCONFIRMED":
-                sub_tasks.append({
-                    "task_name": "Check PoV",
-                    "status": "SUCCESS",
-                    "details": f"{fid} PoV UNCONFIRMED.",
-                })
-            else:
+            if p_status not in ("CONFIRMED", "UNCONFIRMED"):
                 any_pending = True
                 label = "Disputed" if in_disputed else "Approved"
                 sub_tasks.append({
@@ -233,26 +196,13 @@ class CoordinatorAgent(BaseAgent):
                 fid = str(hyp.get("flow_id") or f"flow_{num}")
                 vid = res.get("vuln_id")
                 rep_ok = vid and vid in reports and reports[vid]["report_exists"] and reports[vid]["pov_exists"]
-                if rep_ok:
-                    sub_tasks.append({
-                        "task_name": "Check report",
-                        "status": "SUCCESS",
-                        "details": f"{fid} report exported.",
-                    })
-                else:
+                if not rep_ok:
                     any_pending = True
                     sub_tasks.append({
                         "task_name": "Check report",
                         "status": "PENDING",
                         "details": f"{fid} PoV is CONFIRMED but report is missing. Call report for {fid}.",
                     })
-            elif p_status == "UNCONFIRMED":
-                fid = str(hyp.get("flow_id") or f"flow_{num}")
-                sub_tasks.append({
-                    "task_name": "Check report",
-                    "status": "SKIPPED",
-                    "details": f"{fid} PoV is UNCONFIRMED. Vulnerability not confirmed, do not author report.",
-                })
 
         if any_failed:
             overall = "FAILED"
