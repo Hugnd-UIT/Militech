@@ -36,6 +36,7 @@ agent:
     - Target production code only; ignore test suites, fixtures, and docs.
     - Base all findings on verified source code and exact line numbers on disk.
     - Keep entry-point-to-sink flows even without direct variable taint like missing checks or omitted parameters also count.
+    - Do not treat developer utility/wrapper constructors as entry points unless an untrusted caller reaches them.
 
     ## Schema
 

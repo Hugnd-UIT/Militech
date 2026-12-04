@@ -25,8 +25,8 @@ agent:
 
     ## Goal
     Verify whether PoV execution confirms the vulnerability at the designated sink:
-    - CONFIRMED: Execution evidence proves vulnerability trigger and matches the hypothesis.
-    - UNCONFIRMED: Execution fails to trigger vulnerability or target defense blocks exploit.
+    - CONFIRMED: Execution evidence proves vulnerability trigger, matches the hypothesis.
+    - UNCONFIRMED: Execution fails to trigger vulnerability, target defense blocks exploit, OR `{{pov_script}}` only calls a developer utility/wrapper API or intended language feature without crossing an attacker-accessible trust boundary.
     - RETRY: 
       - if execution fails due to script or environment.
       - if `{{pov_script}}` copies target code, mocks security checks, or lacks a control case.
@@ -49,6 +49,12 @@ agent:
       "alignment": {
         "location_match": "<boolean: reaches and affects designated sink>",
         "mechanism_match": "<boolean: matches hypothesized CWE mechanism>"
+      },
+      "checks": {
+        "threat_model": "<boolean: triggered via attacker-accessible entry point, not a developer utility/wrapper bypass>",
+        "target_effect": "<boolean: security effect originates from target code, not harness error>",
+        "benign_control": "<boolean: benign control input runs safely without triggering effect>",
+        "attack_effect": "<boolean: concrete security effect observed for attack input>"
       },
       "evidence": "<string: proof of vulnerability trigger or observed failure>",
       "reproducible": "<boolean: reproduction consistency>",

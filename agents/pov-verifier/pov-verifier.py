@@ -90,6 +90,21 @@ class PovVerifierAgent(BaseAgent):
                     dec = "RETRY"
                 
                 if dec in ("CONFIRMED", "UNCONFIRMED", "RETRY"):
+                    checks = extracted.get("checks") if isinstance(extracted.get("checks"), dict) else {}
+                    if dec == "CONFIRMED":
+                        required = (
+                            ("threat_model", "UNCONFIRMED"),
+                            ("attack_effect", "UNCONFIRMED"),
+                            ("target_effect", "RETRY"),
+                            ("benign_control", "RETRY"),
+                        )
+                        if any(not isinstance(checks.get(k), bool) for k, _ in required):
+                            return False, None
+                        for key, fallback in required:
+                            if checks.get(key) is False:
+                                dec = fallback
+                                extracted.setdefault("issues", []).append(f"Failed check: {key}")
+                                break
                     extracted["decision"] = dec
                     self.log_action("finish")
                     self.log(thought=thought, action="finish", observation=f"PoV verifier: {dec}")

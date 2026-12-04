@@ -35,10 +35,11 @@ agent:
 
     ## Scope - STRICT
     - Target production code only; ignore test suites, fixtures, examples, and docs.
-    - Focus strictly on the designated flow slice; NEVER modify target source code.
+    - Focus on the designated flow slice, and verify cross-file callers via `bash` to confirm whether untrusted input reaches `source`; NEVER modify target source code.
     - Scope covers logic flaws and technical flaws.
     - Treat SAST findings only as suggestions; do not trust them implicitly.
     - Inspect 1-hop definitions of external interfaces or parameter types in the installed environment to detect omitted security fields or checks.
+    - Enforce trust boundary: mark `BENIGN` if `source` is only a developer utility/wrapper API, an intended language feature, or unreachable dead code with no attacker-accessible caller.
 
     ## Schema
 

@@ -17,7 +17,7 @@ dependencies = [
     "rapidfuzz>=3.0",
     "semgrep",
     "tomli>=2.0.0; python_version < '3.11'",
-    "graspologic",
+    "graspologic; python_version < '3.13'",
     "matplotlib",
     "markdownify",
     "openpyxl",

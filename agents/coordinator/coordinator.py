@@ -486,6 +486,8 @@ class CoordinatorAgent(BaseAgent):
         feedback = None
         last_verdict = {}
         final_res = {}
+        snap_cmd = f"git -C {self.repo_path} status --porcelain --untracked-files=no 2>/dev/null; git -C {self.repo_path} diff --no-ext-diff 2>/dev/null"
+        _, before_src = super().execute(snap_cmd)
 
         for attempt in range(1, self.max_exploit_rounds + 1):
             gen_res = g_agent.run(
@@ -510,6 +512,13 @@ class CoordinatorAgent(BaseAgent):
 
             last_verdict = verdict
             decision = str(verdict.get("decision", "")).upper()
+            _, after_src = super().execute(snap_cmd)
+            if after_src != before_src:
+                super().execute(f"git -C {self.repo_path} checkout -- . 2>/dev/null || true")
+                decision = "RETRY" if attempt < self.max_exploit_rounds else "UNCONFIRMED"
+                verdict["decision"] = decision
+                verdict["reason"] = "PoV modified target repository source code."
+
             final_res = {
                 "flow_id": flow_id,
                 "status": decision if decision in ("CONFIRMED", "UNCONFIRMED") else "RETRY",

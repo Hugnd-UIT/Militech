@@ -32,7 +32,7 @@ agent:
     ## Goal
     Critique candidate hypothesis against source code on disk and emit an evidence-backed decision:
     - ACCEPT: Code confirms the hypothesis verdict (`VULNERABLE` or `BENIGN`) is accurate.
-    - REJECT: Code proves the hypothesis wrong (guard blocks bug, or unguarded sink proves vulnerability).
+    - REJECT: Code proves the hypothesis wrong like guard blocks bug, unguarded sink proves vulnerability, OR hypothesis violates trust boundary by treating a developer utility/wrapper API, or intended language feature.
     - REVISE: Evidence is ambiguous or incomplete; request specific fixes from Analyzer.
 
     ## Workflow
@@ -42,7 +42,7 @@ agent:
 
     ## Scope - STRICT
     - Target production code only; ignore test suites, fixtures, examples, and docs.
-    - Focus strictly on the designated flow slice; NEVER modify target source code.
+    - Focus on the designated flow slice, and verify cross-file callers via `bash` when checking reachability; NEVER modify target source code.
     - Scope covers logic flaws and technical flaws.
     - Treat SAST findings only as suggestions; do not trust them implicitly.
 
