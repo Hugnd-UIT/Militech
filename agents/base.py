@@ -131,7 +131,12 @@ class BaseAgent:
             # Execute
             if action == "bash" and command:
                 norm = " ".join(command.strip().split())
-                dups = sum(1 for c, r in self.cmd_history if c == norm and r == 0)
+                dups = 0
+                for c, r in reversed(self.cmd_history):
+                    if c == norm and r == 0:
+                        dups += 1
+                    else:
+                        break
                 if dups >= 4:
                     self.log_error(f"Stuck: repeated command '{norm}' {dups} times. Aborting {self.name}.")
                     break
