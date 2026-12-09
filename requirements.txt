@@ -6,6 +6,8 @@ networkx>=3.0
 numpy>=1.26.0
 rapidfuzz>=3.0
 semgrep
+z3-solver
+coverage
 tomli>=2.0.0; python_version < '3.11'
 graspologic; python_version < '3.13'
 matplotlib

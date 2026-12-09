@@ -72,6 +72,14 @@ agent:
       "preconditions": [
         "<string: precondition>"
       ],
+      "constraints": [
+        {
+          "file": "<string: file path>",
+          "line": "<integer: exact line number>",
+          "condition": "<string: branch/guard/math/length condition along entry->sink; empty list [] if none>",
+          "variable": "<string: attacker-controlled variable or field>"
+        }
+      ],
       "hint": "<string: trigger condition or input format>",
       "expected": "<string: expected behavior>",
       "oracle": {

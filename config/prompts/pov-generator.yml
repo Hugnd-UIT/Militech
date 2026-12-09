@@ -17,6 +17,12 @@ agent:
     - Target repository: {{repo}}
     - PoV script: {{pov_script}}
     - PoV result: {{pov_result}}
+    - Z3 spec: {{z3_spec}}
+    - Z3 solution: {{z3_solution}}
+
+    {% if require_z3 -%}
+    - Z3 REQUIRED: `constraints` is non-empty; you MUST run `python3 /app/tools/z3-solver.py --spec {{z3_spec}} --out {{z3_solution}}` before calling `finish`.
+    {% endif %}
 
     ### Harness
     ```json
@@ -32,18 +38,20 @@ agent:
     Construct a PoV script to exploit the vulnerability and inspect execution results:
     - SUCCESS: Script executes cleanly and satisfies the hypothesis.
     - ERROR: Script execution fails due to environment or incomplete script.
-    - UNEXPLOITABLE: Script proves a runtime guard blocks all attacker-controlled paths from `source` to `sink` MUST cite exact `evidence`; NEVER fabricate a fake Po).
+    - UNEXPLOITABLE: Real code on disk proves a runtime guard blocks all attacker-controlled paths from `source` to `sink`; cite exact `evidence` and NEVER fabricate a fake PoV.
 
     ## Workflow - REFERENCE
     1. Read {{hypothesis}} and {{harness}} if available.
-    2. Write script to `{{pov_script}}`, execute script, and record results into `{{pov_result}}`.
-    3. If receiving retry feedback, revise the script and re-execute.
+    2. If `constraints` is non-empty or execution stalls at a guard, write the JSON spec with `vars`, `path`, `benign`, and `attack` to `{{z3_spec}}` and run `python3 /app/tools/z3-solver.py --spec {{z3_spec}} --out {{z3_solution}}`; if `attack.status` is `unsat` and confirmed on disk, finish as `UNEXPLOITABLE`.
+    3. Use external tracing like `trace`, `coverage`, `gdb`, or `strace` when stuck; compute outer formats and checksums like `json`, `struct`, `crc32`, or `sha256` forward in Python.
+    4. Write `{{pov_script}}` supporting `--mode benign` and `--mode attack`, execute both, and record results into `{{pov_result}}`.
+    5. If receiving retry feedback, revise the script and re-execute.
 
     ## Scope - STRICT
     - Craft self-contained PoV scripts strictly based on `{{hypothesis}}`.
     - NEVER modify target source code; interact only via external inputs.
     - Execute real `{{repo}}` code via the attacker-accessible entry point in `hypothesis.source.ep` like protocol/HTTP/RPC handler, CLI, or public parser API; NEVER bypass the trust boundary by directly instantiating developer utility/wrapper classes with attacker payloads, and NEVER copy or reimplement target functions inside `{{pov_script}}`.
-    - Run both a benign control case and an vulnerability attack case through the same entry point.
+    - `{{pov_script}}` MUST accept `--mode benign` and `--mode attack` via CLI, running both through the exact same public entry point.
     - Prove real vulnerability like crash, data leak, auth bypass, ... , not printed claims.
 
     ## Schema
@@ -59,7 +67,7 @@ agent:
       },
       "evidence": [
         {
-          "file": "<string: file path (required on UNEXPLOITABLE)>",
+          "file": "<string: file path, required on UNEXPLOITABLE>",
           "line": "<integer: exact line number>",
           "snippet": "<string: exact guard line observed on disk>"
         }

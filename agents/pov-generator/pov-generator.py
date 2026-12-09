@@ -20,6 +20,7 @@ class PovGeneratorAgent(BaseAgent):
             config_path=config_path,
             provider_cls=provider_cls,
         )
+        self._z3_ran = False
 
     def run(self, 
         repo, 
@@ -34,6 +35,9 @@ class PovGeneratorAgent(BaseAgent):
         num = _num_suffix(flow_id)
         pov_script = pov_script or f"/outputs/pov/pov_{num}/script_{num}.py"
         pov_result = pov_result or f"/outputs/pov/pov_{num}/result_{num}.json"
+        spec_path = f"/outputs/pov/pov_{num}/spec_{num}.json"
+        sol_path = f"/outputs/pov/pov_{num}/solution_{num}.json"
+        require_z3 = isinstance(hypothesis, dict) and bool(hypothesis.get("constraints"))
         if isinstance(feedback, dict):
             clean_ver = {
                 "decision": feedback.get("decision", ""),
@@ -67,6 +71,7 @@ class PovGeneratorAgent(BaseAgent):
             self.memory.clear()
             self.step = 0
             self.cmd_history = []
+            self._z3_ran = False
             
             hyp_str = json.dumps(hypothesis, indent=2, ensure_ascii=False) if isinstance(hypothesis, (dict, list)) else str(hypothesis or "")
             harness_str = json.dumps(harness, indent=2, ensure_ascii=False) if isinstance(harness, (dict, list)) else str(harness or "{}")
@@ -78,6 +83,9 @@ class PovGeneratorAgent(BaseAgent):
                 hypothesis=hyp_str,
                 pov_script=pov_script,
                 pov_result=pov_result,
+                z3_spec=spec_path,
+                z3_solution=sol_path,
+                require_z3=require_z3,
                 harness=harness_str,
             )
             
@@ -113,6 +121,22 @@ class PovGeneratorAgent(BaseAgent):
                     for e in ev
                 )
                 if not valid_ev:
+                    return False, None
+
+            # Enforce Z3 solving when hypothesis specifies branch constraints
+            if require_z3 and status in ("SUCCESS", "UNEXPLOITABLE"):
+                if any("z3-solver.py" in cmd and rc == 0 for cmd, rc in self.cmd_history):
+                    self._z3_ran = True
+                if not self._z3_ran:
+                    return False, None
+
+                rc, raw = self.execute(f"cat {sol_path} 2>/dev/null")
+                sol = self.extract_json(raw) if rc == 0 and raw else None
+                atk = sol.get("attack") if isinstance(sol, dict) else None
+                atk_st = atk.get("status") if isinstance(atk, dict) else None
+                ok_st = ("sat",) if status == "SUCCESS" else ("sat", "unsat")
+
+                if not isinstance(sol, dict) or sol.get("solver") != "z3" or not sol.get("vars") or atk_st not in ok_st:
                     return False, None
 
             res["status"] = status

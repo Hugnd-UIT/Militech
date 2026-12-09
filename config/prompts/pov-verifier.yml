@@ -32,9 +32,9 @@ agent:
       - if `{{pov_script}}` copies target code, mocks security checks, or lacks a control case.
 
     ## Workflow - REFERENCE
-    1. Read `{{hypothesis}}`, `{{pov_script}}`, and `{{pov_result}}`.
-    2. Execute `{{pov_script}}` via `bash` inside sandbox to inspect runtime output and exit code.
-    3. Evaluate evidence against hypothesis oracle (`CONFIRMED`, `UNCONFIRMED`, or `RETRY`).
+    1. Read `{{hypothesis}}`, `{{pov_script}}`, and `{{pov_result}}`, and inspect `{{pov_script}}` to verify it invokes the public entry point without faking effects.
+    2. Run `python3 /app/utils/poc.py --script {{pov_script}} --repo {{repo}}` via `bash` to observe benign vs attack telemetry, crash or syscall delta, reproducibility, and repo cleanliness; return `RETRY` if `repo_clean` or `mode_supported` is `false`.
+    3. Evaluate evidence against hypothesis oracle: `CONFIRMED`, `UNCONFIRMED`, or `RETRY`.
     4. If generator reports `UNEXPLOITABLE`, inspect the cited `file`/`line` guard via `bash`: return `UNCONFIRMED` if the guard genuinely blocks the public entry point, or `RETRY` with bypass hints if it does not.
 
     ## Scope - STRICT
@@ -105,9 +105,9 @@ agent:
     {%- endif -%}
 
   error-prompt: |
-    Invalid action format. Every response MUST include BOTH
+    Invalid action format or missing required verification check. Every response MUST include BOTH
     1. A THOUGHT section explaining your observation and intent for the next step.
-    2. Exactly ONE action - either a `bash` code block like ```bash ... ``` or `finish`.
+    2. Exactly ONE action - either a `bash` code block like ```bash ... ``` or `finish`; note `CONFIRMED` requires running `python3 /app/utils/poc.py` first.
 
   exceeded-prompt: |
     You have only {{remaining}} rounds left out of {{total}}. 
