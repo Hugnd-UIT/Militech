@@ -284,7 +284,7 @@ def pending_files(flows_path, done_files=None, sast_path=None, target_files=None
     if target_norm is not None:
         all_files = {
             f for f in all_files
-            if any(f == t or f.endswith(t) or t.endswith(f) for t in target_norm)
+            if any(f == t or f.endswith(f"/{t}") or t.endswith(f"/{f}") for t in target_norm)
         }
 
     pending = [

@@ -191,7 +191,7 @@ class State:
                 except Exception:
                     continue
                 src_f = str(obj.get("src", {}).get("file") or "").replace("\\", "/").strip().lstrip("/")
-                if src_f == norm_target or src_f.endswith(norm_target) or norm_target.endswith(src_f):
+                if src_f and (src_f == norm_target or src_f.endswith(f"/{norm_target}") or norm_target.endswith(f"/{src_f}")):
                     matched_lines.append(line)
 
         has_sast = False
@@ -200,7 +200,7 @@ class State:
                 sast_data = json.loads(self.sast_path().read_text(encoding="utf-8"))
                 for r in sast_data.get("results", []):
                     rf = str(r.get("path") or "").replace("\\", "/").strip().lstrip("/")
-                    if rf == norm_target or rf.endswith(norm_target) or norm_target.endswith(rf):
+                    if rf and (rf == norm_target or rf.endswith(f"/{norm_target}") or norm_target.endswith(f"/{rf}")):
                         has_sast = True
                         break
             except Exception:

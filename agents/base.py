@@ -201,9 +201,8 @@ class BaseAgent:
             return
         try:
             cleanup_cmd = (
-                "pkill -9 -f 'script.*\\.py' 2>/dev/null; "
-                "pkill -9 -f 'python.*script' 2>/dev/null; "
-                "pkill -9 -f 'poc' 2>/dev/null || true"
+                "pkill -9 -f '/outputs/[p]ov/' 2>/dev/null; "
+                "pkill -9 -f '[s]cript_[0-9]+\\.py' 2>/dev/null || true"
             )
             self.sandbox.exec_run(["/bin/bash", "-c", cleanup_cmd])
         except Exception:
@@ -295,12 +294,6 @@ class BaseAgent:
             if not raw:
                 return None
             try:
-                parsed = yaml.safe_load(raw)
-                if isinstance(parsed, (dict, list)):
-                    return parsed
-            except Exception:
-                pass
-            try:
                 parsed = json.loads(raw)
                 if isinstance(parsed, (dict, list)):
                     return parsed
@@ -308,6 +301,12 @@ class BaseAgent:
                 pass
             try:
                 parsed = json.loads(raw, strict=False)
+                if isinstance(parsed, (dict, list)):
+                    return parsed
+            except Exception:
+                pass
+            try:
+                parsed = yaml.safe_load(raw)
                 if isinstance(parsed, (dict, list)):
                     return parsed
             except Exception:
