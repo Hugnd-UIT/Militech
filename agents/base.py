@@ -160,10 +160,10 @@ class BaseAgent:
 
                 # Observation
                 obs_text = self.render(self.react_prompt, code=code, output=output)
+                if warning:
+                    obs_text += "\n\n" + warning
                 obs_text += self.check_exceeded()
                 self.messages.append({"role": "user", "content": obs_text})
-                if warning:
-                    self.messages.append({"role": "user", "content": warning})
             elif action in self.extra_actions and action_handler:
                 self.log_action(action, command)
                 code, output = action_handler(action, command)

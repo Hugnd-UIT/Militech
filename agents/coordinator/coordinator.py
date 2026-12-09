@@ -330,28 +330,30 @@ class CoordinatorAgent(BaseAgent):
         # Debate rounds
         for round_idx in range(1, self.max_debate_rounds + 1):
             last_round = round_idx
-            last_hyp = a_agent.run(
+            hyp = a_agent.run(
                 self.repo_path,
                 flow_obj,
                 hypotheses=self.state.to_container_path(hyp_path),
                 findings=sast_findings,
                 feedback=feedback,
             )
-            if not isinstance(last_hyp, dict):
+            if not isinstance(hyp, dict):
                 break
+            last_hyp = hyp
 
             raw_v = str(last_hyp.get("verdict", "")).strip().upper()
             verdict = "VULNERABLE" if raw_v == "VULNERABLE" else "BENIGN"
 
-            last_debate = d_agent.run(
+            deb = d_agent.run(
                 self.repo_path,
                 flow_obj,
                 last_hyp,
                 findings=sast_findings,
                 defense=last_hyp if round_idx > 1 else None,
             )
-            if not isinstance(last_debate, dict):
+            if not isinstance(deb, dict):
                 break
+            last_debate = deb
 
             deb_verdict = str(last_debate.get("verdict", "")).strip().upper()
 
