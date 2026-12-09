@@ -48,38 +48,26 @@ class PovVerifierAgent(BaseAgent):
 
         self.cleanup_processes()
 
-        # Feedback
-        if self.messages and pov_result:
-            self.step = 0
-            self.cmd_history = []
-            obs = self.render(
-                self.react_prompt,
-                generator=pov_str,
-                code=0,
-                output="",
-            )
-            self.messages.append({"role": "user", "content": obs})
-        else:
-            # Reset memory
-            self.memory.clear()
-            self.step = 0
-            self.cmd_history = []
-            
-            hyp_str = json.dumps(hypothesis, indent=2, ensure_ascii=False) if isinstance(hypothesis, (dict, list)) else str(hypothesis or "")
-            
-            # Build prompt
-            initial_task = self.render(
-                self.user_prompt,
-                repo=str(repo),
-                hypothesis=hyp_str,
-                pov_script=pov_script,
-                pov_result=pov_str,
-            )
+        # Always start with a clean context
+        self.memory.clear()
+        self.step = 0
+        self.cmd_history = []
 
-            self.messages = [
-                {"role": "system", "content": self.system_prompt},
-                {"role": "user", "content": initial_task},
-            ]
+        hyp_str = json.dumps(hypothesis, indent=2, ensure_ascii=False) if isinstance(hypothesis, (dict, list)) else str(hypothesis or "")
+
+        # Build prompt
+        initial_task = self.render(
+            self.user_prompt,
+            repo=str(repo),
+            hypothesis=hyp_str,
+            pov_script=pov_script,
+            pov_result=pov_str,
+        )
+
+        self.messages = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": initial_task},
+        ]
 
         def finish(thought, reply):
             extracted = self.extract_json(reply)
@@ -90,20 +78,28 @@ class PovVerifierAgent(BaseAgent):
                     dec = "RETRY"
                 
                 if dec in ("CONFIRMED", "UNCONFIRMED", "RETRY"):
-                    checks = extracted.get("checks") if isinstance(extracted.get("checks"), dict) else {}
                     if dec == "CONFIRMED":
-                        required = (
-                            ("threat_model", "UNCONFIRMED"),
-                            ("attack_effect", "UNCONFIRMED"),
-                            ("target_effect", "RETRY"),
-                            ("benign_control", "RETRY"),
-                        )
-                        if any(not isinstance(checks.get(k), bool) for k, _ in required):
+                        if not self.cmd_history:
                             return False, None
-                        for key, fallback in required:
-                            if checks.get(key) is False:
+                        checks = extracted.get("checks") if isinstance(extracted.get("checks"), dict) else {}
+                        alignment = extracted.get("alignment") if isinstance(extracted.get("alignment"), dict) else {}
+                        gates = (
+                            ("threat_model", checks.get("threat_model"), "UNCONFIRMED"),
+                            ("attack_effect", checks.get("attack_effect"), "UNCONFIRMED"),
+                            ("location_match", alignment.get("location_match"), "UNCONFIRMED"),
+                            ("mechanism_match", alignment.get("mechanism_match"), "UNCONFIRMED"),
+                            ("target_effect", checks.get("target_effect"), "RETRY"),
+                            ("benign_control", checks.get("benign_control"), "RETRY"),
+                            ("reproducible", extracted.get("reproducible"), "RETRY"),
+                        )
+                        if any(not isinstance(val, bool) for _, val, _ in gates):
+                            return False, None
+                        for key, val, fallback in gates:
+                            if val is False:
                                 dec = fallback
-                                extracted.setdefault("issues", []).append(f"Failed check: {key}")
+                                if not isinstance(extracted.get("issues"), list):
+                                    extracted["issues"] = []
+                                extracted["issues"].append(f"Failed check: {key}")
                                 break
                     extracted["decision"] = dec
                     self.log_action("finish")

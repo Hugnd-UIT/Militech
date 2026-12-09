@@ -126,5 +126,5 @@ environment:
     TQDM_DISABLE: "1"
 
 model:
-  temperature: 0.3
+  temperature: 0.0
   drop_params: true
