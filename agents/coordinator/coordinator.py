@@ -450,12 +450,14 @@ class CoordinatorAgent(BaseAgent):
                 build_status=build_status,
             )
             exec_data = gen_res.get("res") if isinstance(gen_res, dict) and isinstance(gen_res.get("res"), dict) else {}
+            pov_cmd = gen_res.get("pov") if isinstance(gen_res, dict) and gen_res.get("pov") else f"python3 {c_script}"
+            gen_hint = f"Command: {pov_cmd} | Generator status: {exec_data.get('status', 'UNKNOWN')} | Execute {c_script} independently to observe real output and exit code."
 
             verdict = v_agent.run(
                 self.repo_path,
                 hypothesis,
                 pov_script=c_script,
-                pov_result=exec_data or c_result,
+                pov_result=gen_hint,
             )
             if not isinstance(verdict, dict):
                 verdict = {"decision": "UNCONFIRMED", "reason": "Verifier returned no verdict."}

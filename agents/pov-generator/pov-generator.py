@@ -90,19 +90,27 @@ class PovGeneratorAgent(BaseAgent):
             ]
 
         def finish(thought, reply):
+            if not self.cmd_history:
+                return False, None
             extracted = self.extract_json(reply)
-            code, _ = self.execute(f"test -s {pov_script}")
-            
             if not extracted and pov_result:
                 _, content = self.execute(f"cat {pov_result} 2>/dev/null")
                 if content:
                     extracted = self.extract_json(content)
-            
-            if (extracted and isinstance(extracted, dict)) or code == 0:
-                self.log_action("finish")
-                self.log(thought=thought, action="finish", observation="PoV generator completed")
-                return True, extracted or True
-            return False, None
+
+            res = extracted.get("res") if isinstance(extracted, dict) else None
+            status = str(res.get("status", "")).strip().upper() if isinstance(res, dict) else ""
+            if status not in ("SUCCESS", "ERROR"):
+                return False, None
+            if status == "SUCCESS":
+                code, _ = self.execute(f"test -s {pov_script}")
+                if code != 0:
+                    return False, None
+
+            res["status"] = status
+            self.log_action("finish")
+            self.log(thought=thought, action="finish", observation=f"PoV generator: {status}")
+            return True, extracted
 
         return self.loop(finish=finish, default=False)
 
