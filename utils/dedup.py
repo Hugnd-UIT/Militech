@@ -128,8 +128,11 @@ DANGEROUS_STEMS = (
     "printf", "sprintf", "snprintf", "vsnprintf", "asprintf", "syslog",
     "free", "alloc", "malloc", "realloc", "calloc", "memcpy", "memmove",
     "strcpy", "strcat", "gets", "system", "exec", "popen", "spawn",
-    "eval", "sql", "query", "cursor", "open", "read", "write", "unlink",
-    "remove", "pickle", "yaml", "unserialize", "readobject"
+    "subprocess", "shell", "eval", "sql", "query", "cursor", "open",
+    "read", "write", "unlink", "remove", "chmod", "symlink", "sendfile",
+    "pickle", "yaml", "unserialize", "readobject", "deserialize", "marshal",
+    "extract", "untar", "unzip", "redirect", "render", "template",
+    "xpath", "ldap", "jwt", "verify", "request", "fetch", "urlopen",
 )
 
 
@@ -180,7 +183,6 @@ def filter(flows):
         func = str(dst.get("func") or dst.get("id") or "").strip()
         fn_lower = func.lower()
         raw_src_file = str(src.get("file") or "")
-        src_file = raw_src_file.lower()
 
         if raw_src_file and is_non_prod(raw_src_file):
             continue
@@ -193,12 +195,7 @@ def filter(flows):
             f = {**f, "paths": prod_paths}
 
         is_dangerous = any(s in fn_lower for s in DANGEROUS_STEMS)
-        is_internal = any(src_file.endswith(ext) for ext in (".c", ".cpp", ".cc", ".h")) and (
-            func.startswith(("fr_", "rad_", "rlm_", "eap_", "tls_", "pair_"))
-            or any(func.endswith(p) for p in ("_exec", "_eval", "_send", "_recv", "_parse", "_alloc", "_free"))
-        )
-
-        if not is_dangerous and not is_internal:
+        if not is_dangerous:
             last_part = func.split(".")[-1]
             if func in SAFE_FUNCS or fn_lower in SAFE_FUNCS or last_part in SAFE_FUNCS or last_part.lower() in SAFE_FUNCS:
                 continue
