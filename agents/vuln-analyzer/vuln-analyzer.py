@@ -23,13 +23,15 @@ class VulnAnalyzerAgent(BaseAgent):
     ):
         if isinstance(feedback, dict):
             clean_deb = {
-                "decision": feedback.get("decision", ""),
-                "reason": feedback.get("reason", ""),
+                "verdict": feedback.get("verdict", ""),
+                "reason": feedback.get("reason") or feedback.get("description", ""),
                 "evidence": feedback.get("evidence", []),
                 "suggestions": feedback.get("suggestions", []),
             }
             if feedback.get("hypothesis"):
                 clean_deb["hypothesis"] = feedback.get("hypothesis")
+            elif isinstance(feedback.get("sink"), dict):
+                clean_deb["hypothesis"] = feedback
             feedback_str = json.dumps(clean_deb, indent=2, ensure_ascii=False)
         elif feedback:
             feedback_str = json.dumps(feedback, indent=2, ensure_ascii=False) if not isinstance(feedback, str) else feedback

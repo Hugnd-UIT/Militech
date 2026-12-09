@@ -37,8 +37,8 @@ agent:
     3. **PHASE 3 - Static analysis (`Check Hypothesis`)**
        - If ANY flow in retrieved chunks has `Check hypothesis` as `PENDING`, you MUST dispatch `vuln-analyzer` for that flow. Do NOT retrieve new target files until all current flows are analyzed!
        - For each unanalyzed `flow_xxx` in the active chunk, dispatch `vuln-analyzer` to formulate a hypothesis and pass it to `vuln-debator` for debate.
-        - If `VULNERABLE` and `ACCEPT`, save to `/outputs/hypothesis/approved/`.
-        - If `BENIGN` and `ACCEPT`, save to `/outputs/hypothesis/rejected/`.
+        - If both agree `VULNERABLE`, save to `/outputs/hypothesis/approved/`.
+        - If both agree `BENIGN`, save to `/outputs/hypothesis/rejected/`.
         - If debate rounds are exhausted, save to `/outputs/hypothesis/disputed/` and proceed to Phase 4.
 
     4. **PHASE 4 - Dynamic analysis (`Check PoV`)**

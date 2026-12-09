@@ -61,27 +61,21 @@ class VulnDebatorAgent(BaseAgent):
                 {"role": "user", "content": initial_task},
             ]
 
+        analyzer_verdict = str(hypothesis.get("verdict", "")).strip().upper() if isinstance(hypothesis, dict) else ""
+
         def finish(thought, reply):
             extracted = self.extract_json(reply)
             if extracted and isinstance(extracted, dict):
-                decision = str(extracted.get("decision", "")).strip().upper()
                 verdict = str(extracted.get("verdict", "")).strip().upper()
                 ev = extracted.get("evidence")
-
-                # Review schema with decision
-                if decision in ("ACCEPT", "REJECT", "REVISE") and isinstance(ev, list) and len(ev) > 0:
-                    extracted["decision"] = decision
+                if verdict in ("VULNERABLE", "BENIGN", "REVISE") and isinstance(ev, list) and len(ev) > 0:
+                    is_overturn = analyzer_verdict == "BENIGN" and verdict == "VULNERABLE"
+                    if is_overturn and not all(isinstance(extracted.get(k), dict) for k in ("source", "sink", "oracle")):
+                        return False, None
+                    extracted["verdict"] = verdict
                     self.log_action("finish")
-                    self.log(thought=thought, action="finish", observation=f"Debate decision: {decision}")
-                    return True, extracted
-                
-                # Full hypothesis schema with verdict
-                if verdict in ("VULNERABLE", "BENIGN") and isinstance(ev, list) and len(ev) > 0:
-                    norm_v = "VULNERABLE" if verdict == "VULNERABLE" else "BENIGN"
-                    extracted["verdict"] = norm_v
-                    extracted["decision"] = "REJECT" if norm_v == "VULNERABLE" else "ACCEPT"
-                    self.log_action("finish")
-                    self.log(thought=thought, action="finish", observation=f"Debate overturn hypothesis: {norm_v}")
+                    obs = f"Debate overturn hypothesis: {verdict}" if is_overturn else f"Debate verdict: {verdict}"
+                    self.log(thought=thought, action="finish", observation=obs)
                     return True, extracted
             return False, None
 

@@ -10,9 +10,9 @@ agent:
   user-prompt: |
     ## Rules - STRICT
     - Use `bash` to inspect source files on disk along the candidate taint flow.
-    - Use `finish` ONLY when debate decision is evaluated with code evidence.
-    - Use review decision schema by default for review decisions `ACCEPT`, `REVISE`, or `REJECT`.
-    - Use overturn hypothesis schema ONLY to propose your own hypothesis when analyzer insists on `BENIGN`.
+    - Use `finish` ONLY when debate verdict is evaluated with code evidence.
+    - Use review verdict schema by default for verdicts `VULNERABLE`, `BENIGN`, or `REVISE`.
+    - Use overturn hypothesis schema (with `source`, `sink`, `oracle`) ONLY to propose your own `VULNERABLE` hypothesis when analyzer insists on `BENIGN`.
     - You MUST strictly adhere to the JSON schema when outputting finish.
 
     ## Context
@@ -30,15 +30,15 @@ agent:
     ```
 
     ## Goal
-    Critique candidate hypothesis against source code on disk and emit an evidence-backed decision:
-    - ACCEPT: Code confirms the hypothesis verdict (`VULNERABLE` or `BENIGN`) is accurate.
-    - REJECT: Code proves the hypothesis wrong like guard blocks bug, unguarded sink proves vulnerability, OR hypothesis violates trust boundary by treating a developer utility/wrapper API, or intended language feature.
+    Critique candidate hypothesis against source code on disk and emit an evidence-backed verdict:
+    - VULNERABLE: Code confirms an exploitable weakness reaching the sink (use overturn hypothesis schema if analyzer said `BENIGN`).
+    - BENIGN: Code proves no exploitable weakness (guard blocks bug, unreachable sink, OR hypothesis violates trust boundary by treating a developer utility/wrapper API or intended language feature as a bug).
     - REVISE: Evidence is ambiguous or incomplete; request specific fixes from Analyzer.
 
     ## Workflow
     1. Read `{{hypothesis}}` and `{{taint_flow}}` to identify claimed weakness, preconditions, and sink.
     2. Inspect source code on disk via `bash` to verify guards, data flow, and sink reachability.
-    3. Emit `finish` with decision (`ACCEPT`, `REJECT`, or `REVISE`) and concrete code evidence.
+    3. Emit `finish` with verdict (`VULNERABLE`, `BENIGN`, or `REVISE`) and concrete code evidence.
 
     ## Scope - STRICT
     - Target production code only; ignore test suites, fixtures, examples, and docs.
@@ -48,11 +48,11 @@ agent:
 
     ## Schema
 
-    ### Review decision
+    ### Review verdict
 
     ```json
     {
-      "decision": "<string: ACCEPT | REJECT | REVISE>",
+      "verdict": "<string: VULNERABLE | BENIGN | REVISE>",
       "reason": "<string: concise technical rationale grounded in disk code>",
       "evidence": [
         {

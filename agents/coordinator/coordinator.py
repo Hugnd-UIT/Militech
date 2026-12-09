@@ -322,7 +322,7 @@ class CoordinatorAgent(BaseAgent):
         last_hyp = None
         last_debate = None
         verdict = "BENIGN"
-        decision = "REVISE"
+        deb_verdict = "REVISE"
         last_round = 1
 
         sast_findings = self.state.to_container_path(self.state.sast_path())
@@ -353,11 +353,11 @@ class CoordinatorAgent(BaseAgent):
             if not isinstance(last_debate, dict):
                 break
 
-            decision = str(last_debate.get("decision", "")).strip().upper()
+            deb_verdict = str(last_debate.get("verdict", "")).strip().upper()
 
-            if decision == "ACCEPT":
+            if deb_verdict == verdict:
                 is_vuln = (verdict == "VULNERABLE")
-                consensus_text = last_debate.get("reason", "")
+                consensus_text = last_debate.get("reason") or last_debate.get("description", "")
                 payload = dict(last_hyp)
                 payload["verdict"] = verdict
                 payload["consensus"] = consensus_text
@@ -374,12 +374,12 @@ class CoordinatorAgent(BaseAgent):
             feedback = last_debate
 
         # Exhausted debate rounds
-        consensus_text = (last_debate or {}).get("reason", "") if isinstance(last_debate, dict) else ""
+        consensus_text = (last_debate.get("reason") or last_debate.get("description", "")) if isinstance(last_debate, dict) else ""
 
         target_hyp = None
         if verdict == "VULNERABLE":
             target_hyp = last_hyp
-        elif decision == "REJECT" and isinstance(last_debate, dict):
+        elif deb_verdict == "VULNERABLE" and isinstance(last_debate, dict):
             target_hyp = last_debate.get("hypothesis") if isinstance(last_debate.get("hypothesis"), dict) else last_debate
 
         if target_hyp and isinstance(target_hyp, dict) and target_hyp.get("verdict") == "VULNERABLE":
