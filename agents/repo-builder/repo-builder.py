@@ -75,7 +75,7 @@ class RepoBuilderAgent(BaseAgent):
             if extracted and isinstance(extracted, dict):
                 if self.sandbox and status_file:
                     payload = json.dumps(extracted, indent=2, ensure_ascii=False)
-                    self.execute(f"mkdir -p $(dirname {status_file}) && cat << 'EOF' > {status_file}\n{payload}\nEOF")
+                    self.execute(f"mkdir -p $(dirname {status_file}) && cat << '__MILITECH_EOF__' > {status_file}\n{payload}\n__MILITECH_EOF__")
                 self.log_action("finish")
                 self.log(thought=thought, action="finish", observation="Repo builder completed")
                 return True, extracted

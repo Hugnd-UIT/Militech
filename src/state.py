@@ -66,11 +66,7 @@ class State:
     def check_structure(self) -> tuple[bool, list[str]]:
         expected = {"build", "cache", "graph", "sast", "hypothesis", "pov", "report"}
         missing = sorted(d for d in expected if not (self.outputs_path / d).is_dir())
-        extra = sorted(
-            p.name for p in self.outputs_path.iterdir()
-            if p.name not in expected
-        ) if self.outputs_path.exists() else []
-        return (not missing and not extra), missing + extra
+        return (not missing), missing
 
     def get_build_status(self) -> dict:
         status_file = self.build_dir / "status.json"

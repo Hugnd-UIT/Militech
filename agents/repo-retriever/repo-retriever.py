@@ -184,7 +184,7 @@ class RepoRetrieverAgent(BaseAgent):
         if payload:
             payload += "\n"
 
-        self.execute(f"cat << 'EOF' > {chunk_output_path}\n{payload}EOF")
+        self.execute(f"cat << '__MILITECH_EOF__' > {chunk_output_path}\n{payload}__MILITECH_EOF__")
 
         self.log_thought(f"Chunk saved: {len(final_flows)} flows -> {chunk_output_path}")
         return final_flows

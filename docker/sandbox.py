@@ -9,7 +9,7 @@ from types import SimpleNamespace
 class Sandbox:
 
     def __init__(self, name=None):
-        self.name = name or os.environ.get("CONTAINER_NAME", os.environ.get("CONTAINER_NAMEE", os.environ.get("HOSTNAME", "militech")))
+        self.name = name or os.environ.get("CONTAINER_NAME", os.environ.get("HOSTNAME", "militech"))
         self.status = "running"
 
     def exec_run(self, cmd, stdout=True, stderr=True):
@@ -39,7 +39,7 @@ def init(repo_path=None, outputs_path="outputs"):
 
     repo_name = Path(repo_path).resolve().name if repo_path else "target"
     slug = repo_name.lower().replace("_", "-")
-    sandbox_name = os.environ.get("CONTAINER_NAME", os.environ.get("CONTAINER_NAMEE", f"militech-{slug}"))
+    sandbox_name = os.environ.get("CONTAINER_NAME", f"militech-{slug}")
 
     volumes = {}
     if outputs_path:

@@ -46,7 +46,10 @@ class CoordinatorAgent(BaseAgent):
         The coordinator has read-only access
         """
         cmd = str(command or "").strip()
-        if any(tok in cmd for tok in (" >", ">>", "rm ", "mv ", "cp ", "sed -i", "tee ")):
+        unquoted = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", "", cmd)
+        unquoted = re.sub(r"\b2>\s*/dev/null\b", "", unquoted)
+        
+        if ">" in unquoted or re.search(r"(?:^|[\s;|&])(?:rm|mv|cp|tee)\b|\bsed\s+-i\b", unquoted):
             return 1, "Coordinator bash is read-only; do not modify files or artifacts directly."
         return super().execute(command, timeout=timeout)
 
