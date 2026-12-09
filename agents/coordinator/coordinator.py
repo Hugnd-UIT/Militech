@@ -453,23 +453,30 @@ class CoordinatorAgent(BaseAgent):
             pov_cmd = gen_res.get("pov") if isinstance(gen_res, dict) and gen_res.get("pov") else f"python3 {c_script}"
             gen_hint = f"Command: {pov_cmd} | Generator status: {exec_data.get('status', 'UNKNOWN')} | Execute {c_script} independently to observe real output and exit code."
 
-            verdict = v_agent.run(
-                self.repo_path,
-                hypothesis,
-                pov_script=c_script,
-                pov_result=gen_hint,
-            )
-            if not isinstance(verdict, dict):
-                verdict = {"decision": "UNCONFIRMED", "reason": "Verifier returned no verdict."}
-
-            last_verdict = verdict
-            decision = str(verdict.get("decision", "")).upper()
-            _, after_src = super().execute(snap_cmd)
-            if after_src != before_src:
+            _, mid_src = super().execute(snap_cmd)
+            if mid_src != before_src:
                 super().execute(f"git -C {self.repo_path} checkout -- . 2>/dev/null || true")
                 decision = "RETRY" if attempt < self.max_exploit_rounds else "UNCONFIRMED"
-                verdict["decision"] = decision
-                verdict["reason"] = "PoV modified target repository source code."
+                verdict = {"decision": decision, "reason": "PoV modified target repository source code."}
+                last_verdict = verdict
+            else:
+                verdict = v_agent.run(
+                    self.repo_path,
+                    hypothesis,
+                    pov_script=c_script,
+                    pov_result=gen_hint,
+                )
+                if not isinstance(verdict, dict):
+                    verdict = {"decision": "UNCONFIRMED", "reason": "Verifier returned no verdict."}
+
+                last_verdict = verdict
+                decision = str(verdict.get("decision", "")).upper()
+                _, after_src = super().execute(snap_cmd)
+                if after_src != before_src:
+                    super().execute(f"git -C {self.repo_path} checkout -- . 2>/dev/null || true")
+                    decision = "RETRY" if attempt < self.max_exploit_rounds else "UNCONFIRMED"
+                    verdict["decision"] = decision
+                    verdict["reason"] = "PoV modified target repository source code."
 
             final_res = {
                 "flow_id": flow_id,
