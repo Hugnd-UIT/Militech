@@ -103,15 +103,38 @@ class CoordinatorAgent(BaseAgent):
                 "details": "Repository has not been built yet. Dispatch repo-builder.",
             })
 
-        # Check hypothesis & unanalyzed flows
+        # Check hypothesis, PoV, and report status
         approved, rejected = self.state.list_hypotheses()
         disputed = self.state.list_disputed_hypotheses()
+        
         all_flows = self.state.all_flows()
-        has_unanalyzed_flows = any(
-            _num_suffix(flow.get("id") or "") not in approved
-            and _num_suffix(flow.get("id") or "") not in disputed
-            and _num_suffix(flow.get("id") or "") not in rejected
-            for _, flow in all_flows
+        
+        pov_results = self.state.list_pov_results()
+        pov_candidates = {**approved, **disputed}
+        
+        reports = {r["vuln_id"]: r for r in self.state.list_reports()}
+        
+        has_active_work = (
+            any(
+                _num_suffix(flow.get("id") or "") not in approved
+                and _num_suffix(flow.get("id") or "") not in disputed
+                and _num_suffix(flow.get("id") or "") not in rejected
+                for _, flow in all_flows
+            )
+            or any(
+                str(pov_results.get(num, {}).get("status", "PENDING")).upper() not in ("CONFIRMED", "UNCONFIRMED")
+                for num in pov_candidates
+            )
+            or any(
+                str(pov_results.get(num, {}).get("status", "PENDING")).upper() == "CONFIRMED"
+                and not (
+                    (vid := pov_results.get(num, {}).get("vuln_id"))
+                    and vid in reports
+                    and reports[vid]["report_exists"]
+                    and reports[vid]["pov_exists"]
+                )
+                for num in pov_candidates
+            )
         )
 
         # Check target files
@@ -119,11 +142,11 @@ class CoordinatorAgent(BaseAgent):
         if pending_targets:
             any_pending = True
             next_f = pending_targets[0]["file"]
-            if has_unanalyzed_flows:
+            if has_active_work:
                 sub_tasks.append({
                     "task_name": "Check target files",
                     "status": "WAITING",
-                    "details": f"{len(pending_targets)} target files pending retrieval (next: {next_f}), but active chunk has unanalyzed flows. Complete Phase 3-5 for active flows before retrieving next file.",
+                    "details": f"{len(pending_targets)} target files pending retrieval next: {next_f}, but active chunk has unanalyzed flows. Complete Phase 3-5 for active flows before retrieving next file.",
                 })
             else:
                 sub_tasks.append({
@@ -170,8 +193,6 @@ class CoordinatorAgent(BaseAgent):
                 })
 
         # Check PoV
-        pov_results = self.state.list_pov_results()
-        pov_candidates = {**approved, **disputed}
         for num, hyp in sorted(pov_candidates.items()):
             fid = str(hyp.get("flow_id") or f"flow_{num}")
             res = pov_results.get(num, {})
@@ -188,7 +209,6 @@ class CoordinatorAgent(BaseAgent):
                 })
 
         # Check report
-        reports = {r["vuln_id"]: r for r in self.state.list_reports()}
         for num, hyp in sorted(pov_candidates.items()):
             res = pov_results.get(num, {})
             p_status = str(res.get("status", "PENDING")).upper()
