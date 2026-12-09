@@ -26,7 +26,7 @@ agent:
 
     ## Workflow - REFERENCE
     1. Inspect manifests to identify language and entry type (`cli`, `service`, or `library`).
-    2. Resolve dependencies and write reproducible build commands to `{{build_script}}`.
+    2. Resolve dependencies and write reproducible build commands to `{{build_script}}`; enable debug or sanitizer flags when supported like `-fsanitize=address,undefined -g` for C or C++, `-race` for Go, or debug build for Rust, falling back to a standard build if those flags fail.
     3. Execute `{{build_script}}`, run a smoke test, and record status into `{{status_file}}`.
 
     ## Scope - STRICT

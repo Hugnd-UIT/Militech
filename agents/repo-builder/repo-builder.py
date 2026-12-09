@@ -21,24 +21,40 @@ class RepoBuilderAgent(BaseAgent):
             "CMakeLists.txt", "configure.ac", "configure.in", "configure",
             "meson.build", "build.ninja", "build.sh",
             "package.json", "setup.py", "pyproject.toml", "requirements.txt",
-            "Cargo.toml", "go.mod", "pom.xml", "build.gradle"
+            "Cargo.toml", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts",
+            "composer.json", "Gemfile", "build.zig", "mix.exs",
         }
+        skip_dirs = {".git", "node_modules", "venv", ".venv", "test", "tests", "docs", "vendor"}
+
+        def _is_manifest(name):
+            return name in manifest_names or name.endswith((".csproj", ".sln"))
 
         found = []
         if self.sandbox:
-            code, out = self.execute(f"ls -a {repo_path}")
+            code, out = self.execute(f"find {repo_path} -maxdepth 2 -type f 2>/dev/null")
             if code == 0:
-                for name in out.split():
-                    if name in manifest_names:
-                        found.append(name)
-                return sorted(found)
+                prefix = str(repo_path).rstrip("/") + "/"
+                for line in out.splitlines():
+                    raw = line.strip()
+                    rel = raw[len(prefix):] if raw.startswith(prefix) else raw
+                    parts = rel.split("/")
+                    if any(p in skip_dirs for p in parts[:-1]):
+                        continue
+                    if parts and _is_manifest(parts[-1]):
+                        found.append(rel)
+                return sorted(set(found))
 
         target = Path(repo_path).resolve()
         if target.exists():
-            for item in target.iterdir():
-                if item.name in manifest_names:
-                    found.append(item.name)
-        return sorted(found)
+            for p in target.rglob("*"):
+                if not p.is_file():
+                    continue
+                rel_parts = p.relative_to(target).parts
+                if len(rel_parts) > 2 or any(d in skip_dirs for d in rel_parts[:-1]):
+                    continue
+                if _is_manifest(p.name):
+                    found.append("/".join(rel_parts))
+        return sorted(set(found))
 
     def run(self, repo_path, build_script="/outputs/build/build.sh", status_file="/outputs/build/status.json", task_hint=None):
         # Reset memory
