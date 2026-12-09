@@ -18,7 +18,7 @@ class CoordinatorAgent(BaseAgent):
         provider_cls=OpenAI,
         state: State | None = None,
         outputs_path="outputs",
-        max_debate_rounds=3,
+        max_debate_rounds=2,
         max_exploit_rounds=3,
     ):
         super().__init__(
@@ -196,7 +196,7 @@ class CoordinatorAgent(BaseAgent):
                 })
 
         # Check PoV
-        for num, hyp in sorted(pov_candidates.items()):
+        for num, hyp in sorted(pov_candidates.items(), key=lambda kv: (kv[0] not in approved, kv[0])):
             fid = str(hyp.get("flow_id") or f"flow_{num}")
             res = pov_results.get(num, {})
             p_status = str(res.get("status", "PENDING")).upper()
@@ -408,18 +408,26 @@ class CoordinatorAgent(BaseAgent):
             target_hyp = last_debate.get("hypothesis") if isinstance(last_debate.get("hypothesis"), dict) else last_debate
 
         if target_hyp and isinstance(target_hyp, dict) and target_hyp.get("verdict") == "VULNERABLE":
-            payload = dict(target_hyp)
-            payload["consensus"] = consensus_text
-            saved = self.state.save_hypothesis(flow_id, payload, status="disputed")
-            return json.dumps({
-                "flow_id": flow_id,
-                "status": "DISPUTED",
-                "round": last_round,
-                "saved": self.state.to_container_path(saved),
-                "summary": payload.get("title", payload.get("description", "")),
-                "consensus": consensus_text,
-                "next_action": f"Dispatch pov-generator with flow id={flow_id} to verify empirically.",
-            }, ensure_ascii=False)
+            src = target_hyp.get("source")
+            ora = target_hyp.get("oracle")
+            
+            has_ep = isinstance(src, dict) and bool(str(src.get("ep") or "").strip())
+            has_oracle = isinstance(ora, dict) and bool(str(ora.get("expected") or ora.get("type") or "").strip())
+            
+            if has_ep and has_oracle:
+                payload = dict(target_hyp)
+                payload["consensus"] = consensus_text
+                saved = self.state.save_hypothesis(flow_id, payload, status="disputed")
+                return json.dumps({
+                    "flow_id": flow_id,
+                    "status": "DISPUTED",
+                    "round": last_round,
+                    "saved": self.state.to_container_path(saved),
+                    "summary": payload.get("title", payload.get("description", "")),
+                    "consensus": consensus_text,
+                    "next_action": f"Dispatch pov-generator with flow id={flow_id} to verify empirically.",
+                }, ensure_ascii=False)
+            consensus_text = f"{consensus_text} | Dropped disputed: missing concrete source.ep or oracle.".strip(" |")
 
         # Neither side established a vulnerability hypothesis
         payload = dict(last_hyp or {"id": flow_id, "verdict": "BENIGN"})
@@ -475,8 +483,14 @@ class CoordinatorAgent(BaseAgent):
                 build_status=build_status,
             )
             exec_data = gen_res.get("res") if isinstance(gen_res, dict) and isinstance(gen_res.get("res"), dict) else {}
+            gen_status = str(exec_data.get("status", "UNKNOWN")).upper()
             pov_cmd = gen_res.get("pov") if isinstance(gen_res, dict) and gen_res.get("pov") else f"python3 {c_script}"
-            gen_hint = f"Command: {pov_cmd} | Generator status: {exec_data.get('status', 'UNKNOWN')} | Execute {c_script} independently to observe real output and exit code."
+            if gen_status == "UNEXPLOITABLE":
+                ev = json.dumps(gen_res.get("evidence", []), ensure_ascii=False)
+                reason = exec_data.get("output") or gen_res.get("reason", "")
+                gen_hint = f"Generator status: UNEXPLOITABLE | Reason: {reason} | Code evidence: {ev} | Inspect cited guard on disk via bash: return UNCONFIRMED if guard genuinely blocks entry point, or RETRY with bypass hints."
+            else:
+                gen_hint = f"Command: {pov_cmd} | Generator status: {gen_status} | Execute {c_script} independently to observe real output and exit code."
 
             _, mid_src = super().execute(snap_cmd)
             if mid_src != before_src:

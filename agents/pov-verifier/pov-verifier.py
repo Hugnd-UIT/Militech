@@ -78,9 +78,9 @@ class PovVerifierAgent(BaseAgent):
                     dec = "RETRY"
                 
                 if dec in ("CONFIRMED", "UNCONFIRMED", "RETRY"):
+                    if dec in ("CONFIRMED", "UNCONFIRMED") and not self.cmd_history:
+                        return False, None
                     if dec == "CONFIRMED":
-                        if not self.cmd_history:
-                            return False, None
                         checks = extracted.get("checks") if isinstance(extracted.get("checks"), dict) else {}
                         alignment = extracted.get("alignment") if isinstance(extracted.get("alignment"), dict) else {}
                         gates = (

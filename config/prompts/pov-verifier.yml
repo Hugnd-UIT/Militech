@@ -35,6 +35,7 @@ agent:
     1. Read `{{hypothesis}}`, `{{pov_script}}`, and `{{pov_result}}`.
     2. Execute `{{pov_script}}` via `bash` inside sandbox to inspect runtime output and exit code.
     3. Evaluate evidence against hypothesis oracle (`CONFIRMED`, `UNCONFIRMED`, or `RETRY`).
+    4. If generator reports `UNEXPLOITABLE`, inspect the cited `file`/`line` guard via `bash`: return `UNCONFIRMED` if the guard genuinely blocks the public entry point, or `RETRY` with bypass hints if it does not.
 
     ## Scope - STRICT
     - Evaluate verdicts strictly based on empirical runtime execution evidence.

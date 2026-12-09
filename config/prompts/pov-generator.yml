@@ -31,7 +31,8 @@ agent:
     ## Goal
     Construct a PoV script to exploit the vulnerability and inspect execution results:
     - SUCCESS: Script executes cleanly and satisfies the hypothesis.
-    - ERROR: Script execution fails due to environment or wrong hypothesis.
+    - ERROR: Script execution fails due to environment or incomplete script.
+    - UNEXPLOITABLE: Script proves a runtime guard blocks all attacker-controlled paths from `source` to `sink` MUST cite exact `evidence`; NEVER fabricate a fake Po).
 
     ## Workflow - REFERENCE
     1. Read {{hypothesis}} and {{harness}} if available.
@@ -49,13 +50,20 @@ agent:
 
     ```json
     {
-      "pov": "<string: script execution command>",
+      "pov": "<string or null: script execution command, null on UNEXPLOITABLE>",
       "res": {
-        "status": "<string: SUCCESS | ERROR>",
-        "error_type": "<string or null: null on SUCCESS; one of timeout | syntax | compile | missing_dep | runtime | blocked | unreachable | oracle_unmet on ERROR>",
+        "status": "<string: SUCCESS | ERROR | UNEXPLOITABLE>",
+        "error_type": "<string or null: null on SUCCESS; one of timeout | syntax | compile | missing_dep | runtime | blocked | unreachable | oracle_unmet on ERROR/UNEXPLOITABLE>",
         "exit_code": "<integer: exit code>",
-        "output": "<string: output>"
-      }
+        "output": "<string: observed output or concise blocking rationale>"
+      },
+      "evidence": [
+        {
+          "file": "<string: file path (required on UNEXPLOITABLE)>",
+          "line": "<integer: exact line number>",
+          "snippet": "<string: exact guard line observed on disk>"
+        }
+      ]
     }
     ```
 

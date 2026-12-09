@@ -100,11 +100,19 @@ class PovGeneratorAgent(BaseAgent):
 
             res = extracted.get("res") if isinstance(extracted, dict) else None
             status = str(res.get("status", "")).strip().upper() if isinstance(res, dict) else ""
-            if status not in ("SUCCESS", "ERROR"):
+            if status not in ("SUCCESS", "ERROR", "UNEXPLOITABLE"):
                 return False, None
             if status == "SUCCESS":
                 code, _ = self.execute(f"test -s {pov_script}")
                 if code != 0:
+                    return False, None
+            elif status == "UNEXPLOITABLE":
+                ev = extracted.get("evidence")
+                valid_ev = isinstance(ev, list) and any(
+                    isinstance(e, dict) and e.get("file") and e.get("line") and e.get("snippet")
+                    for e in ev
+                )
+                if not valid_ev:
                     return False, None
 
             res["status"] = status
