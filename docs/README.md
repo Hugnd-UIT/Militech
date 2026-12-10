@@ -1,290 +1,481 @@
-# Phân tích Tài liệu Nghiên cứu & Các Điểm Cần Cải thiện cho Militech
+# Nghiên cứu Sơ đồ Tri thức Tự tiến hóa & Chưng cất Log Thành Kinh nghiệm cho Hệ Đa Tác tử (2025–2026)
 
-Tài liệu này đối chiếu **6 công trình nghiên cứu** (2 bài báo trong `docs/` và 4 bài báo mới nhất 2025–2026 chuyên về sinh & xác thực **Proof-of-Vulnerability / Proof-of-Concept**) trực tiếp với **mã nguồn hiện tại của Militech**.
+Tài liệu này tổng hợp và phân tích chuyên sâu **8 công trình SOTA mới nhất (2025–2026)** (toàn bộ PDF đã tải về trong thư mục `docs/`) theo hai trụ cột cốt lõi:
+1. **Nhóm 1 — Sơ đồ Tri thức & Ký ức Đồ thị Tự tiến hóa (Graph-Based Agentic Memory & Skill Graphs):** *A-MEM*, *G-Memory*, *SkillNet*, *SkillDAG*.
+2. **Nhóm 2 — Chưng cất Log Thành công/Thất bại thành Kinh nghiệm & Skill Tái sử dụng (Trajectory Distillation & Self-Evolving Skills):** *ReasoningBank*, *EvoSkill*, *Trace2Skill*, *ANYPoC*.
 
-> **Ghi chú đối chiếu hiện trạng Militech (những gì repo ĐÃ CÓ — không lặp lại làm đề xuất):**
-> - Đã tích hợp `tools/sast.py` (Semgrep `p/security-audit`, `p/cwe-top-25`), xếp hạng `pending_files()` theo `(sast_hits, danger_kinds, flow_count)` kèm tự đệ quy `__recursion__` và hỗ trợ chunk `sast_only` (`src/state.py`, `utils/dedup.py`).
-> - Đã có `stitch()` nối lời gọi gián tiếp (`repo-retriever.py`), luật kiểm tra 1-hop external interface (`vuln-analyzer.yml`) và luật *Trust Boundary* ở cả pha tĩnh lẫn pha động.
-> - Đã có cấu hình chọn model riêng cho từng agent (`config/config-template.yml`), quét manifest gốc (`repo-builder.py`) và quét chữ ký test/fuzz (`utils/fuzz.py`).
-> - Đã có snapshot `git status`/`git diff` khôi phục mã nguồn đích nếu PoV làm bẩn `/data` (`coordinator.py`) và hard-gate 4 cờ `checks` (`threat_model`, `attack_effect`, `target_effect`, `benign_control`) trong `pov-verifier.py`.
-
-Mỗi bài báo dưới đây gồm đúng 3 phần: **(1) Họ làm gì & Kiến trúc công cụ**, **(2) Research Gaps**, và **(3) Điểm Militech CHƯA CÓ hoặc ĐANG HỞ cần cải thiện từ bài này**.
+Từ các phát hiện định lượng và khoảng trống nghiên cứu của 8 công trình này, **Phần III** đề xuất một kiến trúc gọn, **đa ngôn ngữ hoàn toàn** ("nhạc nào cũng nhảy", không chia thư mục cứng theo ngôn ngữ), **đứng trực tiếp trên 5 loại cạnh của `SkillDAG`** kết hợp cơ chế **Ghi đè / Tách nhánh kiểu StackOverflow** và **Luật "Chỉ Mở Đường, Cấm Đóng Cửa" — Không Chấm Điểm Bằng Code**, giúp hệ đa tác tử săn lỗ hổng (`repo-builder`, `repo-retriever`, `vuln-analyzer`, `vuln-debator`, `pov-generator`, `pov-verifier`) **càng chạy nhiều càng khôn hơn mà không làm bỏ sót Zero-day**.
 
 ---
 
-## Phần I. Phân tích 6 Công trình Nghiên cứu & Khoảng trống trong Code Militech
+## Phần I. Phân tích Chi tiết 8 Công trình Nghiên cứu (2025–2026)
 
-### 1. *Comparison of Static Application Security Testing Tools and Large Language Models for Repo-level Vulnerability Detection*
-*(Zhou et al. — arXiv:2407.16235, file trong `docs/`)*
+### 1. *A-MEM: Agentic Memory for LLM Agents*
+*(Xu et al., Rutgers Univ. & AIOS Foundation — `arXiv:2502.12110v11`, 10/2025 | [PDF](./A-MEM%20-%20Agentic%20Memory%20for%20LLM%20Agents%20%282502.12110%29.pdf))*
 
-#### 1.1 Họ làm gì & Kiến trúc công cụ
-Đặt bài toán quét toàn bộ hàm của cả repository (tỷ lệ hàm lỗi thực tế chỉ `0.008%–0.18%` thay vì `4.5%–9.2%` như các bộ dữ liệu chỉ lấy file trong fixing commit). Đối sánh **15 công cụ SAST** và **12 mô hình LLM** (`0.13B–8B`) trên **270 CVE thực tế** của **Java** (87 CVE), **C** (85 CVE) và **Python** (98 CVE).
+#### 1.1 Họ làm gì & Kiến trúc
+Thay vì lưu log phẳng hoặc RAG cố định, **A-MEM** mô phỏng phương pháp **Zettelkasten** để agent tự tổ chức mạng lưới ký ức động $M = \{m_1, \dots, m_N\}$:
 
 ```
-Toàn bộ Repo ──► [Tree-sitter cắt thành từng hàm rời {x_1 ... x_n}]
-   ├──► [15 SAST Tools quét toàn repo] ──► Ánh xạ cảnh báo về hàm ──► [Combined SAST (Union)]
-   └──► [12 LLMs (Fine-tune / QLoRA / Zero-Few-CoT) chấm từng hàm] ──► [Combined LLMs (Voting >50%, >2/3, >80%)]
+Tương tác mới (c_n, t_n)
+   ──► [1. Note Construction]: LLM sinh atomic note m_n = {c_n, t_n, Keywords K_n, Tags G_n, Context X_n, Embedding e_n}
+   ──► [2. Link Generation]:   Tìm top-k láng giềng gần nhất (cosine trên e_n) ──► LLM quyết định nối cạnh L_n
+   ──► [3. Memory Evolution]:  Với mỗi láng giềng m_j cũ, LLM xét lại và CẬP NHẬT NGƯỢC (context, tags, keywords) -> m_j*
 ```
 
-- **Số liệu cốt lõi:** Một công cụ SAST đơn lẻ có recall rất thấp (tối đa `44.4%`; riêng **Semgrep chỉ bắt được `25%` ở Java và `10%` ở Python**, Cppcheck `0%` ở C) nhưng ít nhiễu (`Marked Function Ratio = 0.2%–5.2%`). LLM có recall `90%–100%` nhưng báo giả `8.3%–77.4%` (prompted LLM đánh dấu `52%–55%` số hàm). **Gộp nhiều SAST tăng tỷ lệ phát hiện thêm `25.2%–100%`**; voting `>2/3` giữa các LLM giảm báo giả `40.9%–74.6%`.
+- Embedding gộp toàn bộ ngữ cảnh: $e_i = f_{\text{enc}}(\text{concat}(c_i, K_i, G_i, X_i))$ dùng `all-minilm-l6-v2`.
+- Mỗi node có thể thuộc nhiều "hộp khái niệm" (conceptual boxes) qua tập liên kết `L_i` (không có nhãn cạnh).
 
-#### 1.2 Research Gaps
-- **Tác giả nêu:** (1) Tỷ lệ đánh dấu nhầm của LLM trên toàn repo quá lớn; (2) Thiếu kiến trúc kết hợp sâu giữa SAST, ngữ cảnh cấu trúc repo và LLM.
-- **Suy luận ra:** (1) Cắt rời từng hàm làm mất hoàn toàn luồng liên file và kiểm tra ở caller; (2) Không có kiểm chứng thực thi nên bó tay trước các lỗi hành vi runtime (`CWE-835` vòng lặp vô hạn đạt `0%` ở cả SAST lẫn LLM).
+#### 1.2 Số liệu Thực nghiệm & Ablation Cốt lõi
+- **LoCoMo (Table 1 — F1 trên 6 backbone):**
+  - *GPT-4o-mini:* A-MEM đạt hạng trung bình **1.2** (vs `2.4` của LoCoMo/MemGPT); Temporal F1 **`45.85`** (vs MemGPT `25.52`, LoCoMo `18.41`), Multi-Hop **`27.02`**, Single-Hop **`44.65`**, nhưng thua LoCoMo ở Adversarial (`50.03` vs `69.23`).
+  - *Model mở cỡ nhỏ (Qwen2.5-1.5B/3B, Llama-3.2-1B/3B):* A-MEM đạt **Rank 1.0 tuyệt đối trên cả 5 hạng mục** (vd. Qwen2.5-1.5B Temporal `24.32` vs MemoryBank `4.46`).
+- **Hiệu năng token & mở rộng (Table 1, Table 4):** Chỉ dùng **`1,200–2,520` token/truy vấn** (giảm **`85%–93%`** so với `~16,910` của LoCoMo/MemGPT), chi phí `< \$0.0003`/thao tác ký ức; truy xuất vector đạt **`3.70 µs`** ở quy mô **1 triệu node** (1.46 GB RAM).
+- **Ablation (Table 3, GPT-4o-mini F1):**
+  - Bỏ *Memory Evolution* (`w/o ME`): Temporal tụt **`-14.61`** (`45.85 → 31.24`), Multi-Hop tụt **`-5.67`**.
+  - Bỏ cả *Link Generation + Evolution* (`w/o LG & ME`): Single-Hop sập **`-31.37`**, Adversarial sập **`-34.71`**, Multi-Hop sập **`-17.37`**.
+- **Tham số $k$ (Sec 4.5, Table 8):** Tăng quá `k=40` bắt đầu bão hòa/giảm (Adversarial `50.03 → 47.76` ở `k=50`).
 
-#### 1.3 Điểm Militech CHƯA CÓ / Cần cải thiện
-1. **Mới phụ thuộc độc nhất vào 1 công cụ Semgrep (`tools/sast.py`):** Bài báo chỉ ra Semgrep đơn lẻ bỏ sót tới `75%–90%` CVE trên Java/Python và yếu trên memory bugs của C. Cần cho phép `tools/sast.py` gộp thêm đầu ra JSON từ các SAST nhẹ không cần build sẵn có theo ngôn ngữ (ví dụ `bandit` cho Python, `cppcheck`/`flawfinder` cho C/C++, `gosec` cho Go) về chung schema để tăng độ phủ file ưu tiên ở các repo lớn.
-2. **Truyền nguyên đường dẫn `/outputs/sast/findings.json` thô của cả repo cho từng chunk:** Ở repo lớn có hàng nghìn cảnh báo Semgrep, agent phải tự `grep` thủ công dễ sót hoặc tràn output `5,000` ký tự. Nên trích sẵn danh sách SAST findings **chỉ thuộc `target_file` (và các file trên `call_flows` của chunk đó)** bơm trực tiếp vào context của chunk.
-3. **Bộ lọc tĩnh `utils/dedup.py` còn tàn dư hardcode theo ngôn ngữ/dự án C cũ:**
-   - Dòng `196–199` của `utils/dedup.py` đang hardcode `is_internal` chỉ cho `(.c, .cpp, .cc, .h)` kèm các tiền tố riêng của dự án FreeRADIUS (`fr_`, `rad_`, `rlm_`, `eap_`, `tls_`, `pair_`).
-   - `DANGEROUS_STEMS` (dòng `127–133`) thiên về C/Python cơ bản, còn thiếu nhiều nhóm sink đa ngôn ngữ hiện đại (`redirect`, `render`, `template`, `deserialize`, `marshal`, `extract`, `untar`, `unzip`, `xpath`, `ldap`, `jwt`, `verify`, `chmod`, `symlink`, `sendfile`, `request`, `fetch`). Mở rộng bảng này và bỏ hardcode tên dự án giúp xếp hạng công bằng thật sự cho JS/TS, Go, Java, Rust, PHP.
+#### 1.3 Research Gaps & Giới hạn
+- **Tác giả nêu (Sec 6):** Chất lượng liên kết phụ thuộc mạnh vào năng lực LLM nền; mới chỉ hỗ trợ văn bản thuần.
+- **Lỗ hổng khi áp vào hệ đa tác tử bảo mật:**
+  1. **Cạnh không có kiểu (untyped links):** Không phân biệt được *phụ thuộc tiên quyết* (`depends_on`), *xung đột* (`conflicts_with`) hay *khắc phục lỗi* (`solved_by`).
+  2. **Rủi ro làm hỏng ký ức cũ khi tiến hóa ngược:** Cho LLM tự do viết đè `context`/`tags` của node cũ mà không có kiểm chứng thực thi hoặc log rollback dễ làm sai lệch cờ biên dịch / bằng chứng lỗi thật.
+  3. **Không có khái niệm vai trò đa tác tử & tín hiệu OS thật** (`exit_code`, stack trace, verdict).
+
+#### 1.4 Kỹ thuật Kế thừa ("Đứng trên vai")
+- **Cấu trúc Atomic Node đa diện** (`raw_evidence + timestamp + keywords + tags + 1-sentence summary -> embedding`): giúp tìm kiếm ký ức chính xác hơn hẳn embedding log thô.
+- **Tiến hóa ngược có kiểm soát:** Khi phát hiện nguyên nhân gốc mới (vd. `pov-verifier` bác bỏ giả thuyết), cập nhật ngữ cảnh các node liên quan — nhưng **giữ bất biến phần bằng chứng gốc** và có log rollback.
 
 ---
 
-### 2. *VulTrial — Let the Trial Begin: A Mock-Court Approach to Vulnerability Detection using LLM-Based Agents*
-*(Widyasari et al. — ICSE 2026, file trong `docs/`)*
+### 2. *G-Memory: Tracing Hierarchical Memory for Multi-Agent Systems*
+*(Zhang et al., NUS, Tongji, UCLA, NTU — `arXiv:2506.07398v2`, 06/2025 | [PDF](./G-Memory%20-%20Tracing%20Hierarchical%20Memory%20for%20Multi-Agent%20Systems%20%282506.07398%29.pdf))*
 
-#### 2.1 Họ làm gì & Kiến trúc công cụ
-Xây dựng mô hình **phiên tòa 4 tác tử tuần tự** trên cùng một LLM (`temperature = 0`) đánh giá trên 435 cặp hàm lỗi – hàm vá giống nhau `>=80%` của **PrimeVul Pair**:
+#### 2.1 Họ làm gì & Kiến trúc
+Thiết kế riêng cho **Hệ Đa Tác tử (MAS)** theo lý thuyết ký ức tổ chức, tổ chức bộ nhớ thành **Đồ thị Phân cấp 3 Tầng** gắn được vào mọi framework MAS (AutoGen, DyLAN, MacNet):
 
 ```
-Code Function ──► [1. Security Researcher] ──► [2. Code Author] ──► [3. Moderator] ──► [4. Review Board]
-                    (Công tố buộc tội)          (Tác giả bào chữa)   (Tóm tắt khách quan) (Bồi thẩm đoàn ngoài cuộc)
+[Tầng 3: Insight Graph G_insight]     Node: (bài học tổng quát κ_k, tập query hỗ trợ Ω_k); siêu cạnh (ι_m, ι_n, q_j)
+           ▲ (Duyệt ngược lên lấy bài học cấp cao)
+           │
+[Tầng 2: Query Graph G_query]         Node: (nhiệm vụ Q_i, trạng thái Ψ_i ∈ {Resolved, Failed}, đồ thị tương tác)
+           │ (Mở rộng 1-hop láng giềng ──► LLM lọc top-M & rút gọn nhiễu)
+           ▼ (Duyệt xuôi xuống lấy vết tương tác chi tiết)
+[Tầng 1: Interaction Graph G_inter]   Node: (tác tử nói A_i, thông điệp m_i); cạnh có hướng truyền tin/gợi ý
+           │
+           ▼ [Role-Conditioned Projection Φ(I_S, G_inter; Role_i, Q)] ──► Giao góc nhìn riêng cho từng Agent!
 ```
 
-- **Ngưỡng phán quyết (Thresholded Verdict):** *Review Board* không tham gia cãi nhau và không chấm nhị phân, mà chấm `validity` (`valid | partially valid | invalid`) + `severity` (`high | medium | low | none`) + `action`; chỉ báo lỗi khi đạt đủ **`valid + high + fix immediately`**.
-- **Số liệu cốt lõi:**
-  - Đủ 4 vai đạt `P-C = 96`. Khi bỏ *Moderator + Review Board* (chỉ còn **2 tác tử tranh luận trực tiếp**), `P-C` **rơi từ `96` xuống `9`** và báo sai kép `P-V` tăng từ `154` lên `407`.
-  - **1 vòng tranh luận tốt hơn 2–3 vòng:** `Round 1 (P-C = 96) → Round 2 (87) → Round 3 (81)` vì càng cãi nhiều vòng, bên buộc tội càng tự bỏ cuộc trên `30.88%` lỗi thật, còn bên phản biện lại dễ nhượng bộ sai ở các vòng sau (`1.73:1 → 3:1`).
+- **Truy xuất 2 chiều:** Embed query (`all-MiniLM-L6-v2`) lấy top-$k$ ($k \in \{1, 2\}$) trên `G_query` → mở rộng đúng **1-hop** → đi **lên** `G_insight` gom bài học tổng quát và đi **xuôi** `G_inter` qua bộ lọc **Graph Sparsifier `S_LLM`** (xóa các bước no-op vô ích, cấm bịa bước không có trong log) → chiếu qua hàm $\Phi$ để **cắt may riêng theo vai trò `Role_i`** của từng agent.
+- **Chưng cất đối chứng:** Kết hợp 2 chế độ trích bài học: (a) **so sánh trực tiếp ca thất bại vs ca thành công** (`learn_lessons_compare`) và (b) **gom mẫu từ nhiều ca thành công** (`all_succ`), kèm bước `merge_rules` gộp luật trùng lặp.
 
-#### 2.2 Research Gaps
-- **Tác giả nêu:** (1) Tốn token gấp nhiều lần single-agent nên không thể quét trực tiếp toàn repo; (2) Mới thử nghiệm ở mức hàm C/C++.
-- **Suy luận ra:** (1) Bị nhốt trong 1 hàm đơn lẻ không đọc được caller thực trên đĩa; (2) **Không có PoV thực thi**, dẫn đến `FPR` trên GPT-4o vẫn lên tới **`0.52`** (báo sai hơn một nửa hàm lành).
+#### 2.2 Số liệu Thực nghiệm & Ablation Cốt lõi
+- **5 benchmark (ALFWorld, SciWorld, PDDL, HotpotQA, FEVER) × 3 MAS × 3 LLM (Tables 1–3):**
+  - *Qwen-2.5-14B (Table 3):* AutoGen đạt avg **`61.54`** (`+10.71` so với No-mem `50.83`; HotpotQA **`+10.12%`**, SciWorld **`+13.78%`**); MacNet đạt **`+20.89%`** trên ALFWorld (`58.21 → 79.10`).
+  - *GPT-4o-mini (Table 1):* AutoGen **`57.18`** (`+8.91`), DyLAN **`50.88`** (`+7.76`), MacNet **`51.95`** (`+9.94`).
+  - **Cảnh báo bộ nhớ ngây thơ làm hại MAS:** Trên DyLAN (GPT-4o-mini), ChatDev-M làm **giảm `-4.89%`**; trên AutoGen+PDDL (Qwen-7B), Voyager làm **giảm `-4.17%`**.
+- **Chi phí token (Sec 5.3):** Trên PDDL+AutoGen, G-Memory tăng `+10.32%` với `+1.4M` token, hiệu quả hơn hẳn MetaGPT-M (`+4.07%` nhưng tốn `+2.2M` token).
+- **Ablation 2 tầng (Fig. 4c, Qwen-2.5-14B trên PDDL/FEVER):**
+  - Bỏ *Insight Graph* (chỉ giữ tương tác chi tiết): giảm **`-4.47%`** (AutoGen) / **`-3.82%`** (DyLAN).
+  - Bỏ *Interaction Graph* (chỉ giữ bài học tổng quát): giảm **`-3.95%`** (AutoGen) / **`-3.39%`** (DyLAN).
+  - *Phát hiện quan trọng:* Bài toán quy trình (PDDL) cần vết tương tác chi tiết nhiều hơn, còn bài toán tri thức (FEVER) cần bài học tổng quát nhiều hơn → **phải có cả 2 tầng!**
+- **Độ nhạy tham số (Fig. 4a–b):** Mở rộng **1-hop** là tối ưu (2-hop làm PDDL tụt `55.24 → 49.79`); **`k ∈ {1, 2}`** tối ưu (`k=5` làm ALFWorld tụt **`-7.71%`**).
 
-#### 2.3 Điểm Militech CHƯA CÓ / Cần cải thiện
-1. **`coordinator.py` đang để `max_debate_rounds = 3` (dòng `21`, `331`):** Đi ngược kết quả thực nghiệm của VulTrial — vừa tốn gấp 3 lần chi phí static debate, vừa làm `vuln-analyzer` dễ bị lung lay bỏ lỗi thật hoặc `vuln-debator` thỏa hiệp sai. Cần hạ xuống **`1` (hoặc tối đa `2`) vòng**.
-2. **Đẩy toàn bộ giả thuyết `DISPUTED` không qua lọc ngưỡng vào thẳng pha PoV (`coordinator.py` dòng `174`, `379–397`):** Hiện tại hễ hết vòng debate mà một bên còn giữ `VULNERABLE` là lưu vào `disputed` và **tất cả `disputed` đều chạy `pov-generator` ngang hàng với `approved`**, gây đốt rất nhiều step sandbox cho các ca suy đoán yếu. Cần thêm trường đánh giá độ chắc chắn/mức độ nghiêm trọng (`validity: valid | partially_valid`, `severity`) hoặc một bước phán quyết trung lập ngắn để **chỉ đưa sang PoV các ca có entry point rõ + oracle đo được**, xếp ưu tiên chạy toàn bộ `approved` trước rồi mới xét các ca `disputed` mức `high`.
-3. **`temperature` của các agent phân tích/phản biện/thẩm định đang để `0.2–0.3`:** Trong khi VulTrial khóa `temperature = 0.0` để giảm dao động phán quyết (`std = 0.7`), Militech đang để `vuln-analyzer: 0.3`, `vuln-debator: 0.2`, `pov-verifier: 0.3`. Riêng `vuln-debator` và `pov-verifier` nên khóa về **`0.0`**.
+#### 2.3 Research Gaps & Giới hạn
+- **Tác giả nêu (Sec 6):** Mới đánh giá 3 miền; cảnh báo LLM bị lỗi có thể khuếch đại suy luận sai qua ký ức nếu thiếu kiểm định liên tục.
+- **Lỗ hổng với hệ bảo mật của mình:**
+  1. **Chỉ đẩy ký ức 1 lần lúc bắt đầu (`onset-only`):** Không hỗ trợ truy vấn động giữa chừng khi `repo-builder` đột ngột đụng lỗi linker hoặc `pov-generator` gặp lỗi biên dịch mới.
+  2. **Nguy cơ đầu độc tập hỗ trợ $\Omega_k$:** Công thức Eq. 11 cộng cả query thất bại (`Failed`) vào $\Omega_k$ của insight đã dùng mà không có suy giảm trọng số tin cậy.
+  3. **Trạng thái nhị phân toàn phiên $\Psi$:** Chưa tách kết quả theo từng giai đoạn (vd. `repo-builder` thành công ASan nhưng `pov-generator` thất bại).
+
+#### 2.4 Kỹ thuật Kế thừa ("Đứng trên vai")
+- **Phân cấp 3 tầng** (*Bài học tổng quát ↔ Nhiệm vụ/Bối cảnh ↔ Vết lệnh đã rút gọn no-op*) với **giới hạn cứng 1-hop và $k$ nhỏ (`1–3`)**.
+- **Chiếu ký ức theo vai trò $\Phi(\cdot; \text{Role}_i)$:** `repo-builder` chỉ thấy kinh nghiệm build/sanitizer, `vuln-analyzer` chỉ thấy cảnh báo chống FP, `pov-generator` chỉ thấy mẹo kích hoạt/Z3.
+- **Bộ lọc rút gọn log cấm bịa (`S_LLM`)** + **chưng cất đối chứng Thất bại vs Thành công**.
 
 ---
 
-### 3. *FaultLine: Automated Proof-of-Vulnerability Generation Using LLM Agents*
-*(Nitin, Ray & Moghaddam, Columbia Univ. & Microsoft — arXiv:2507.15241, 2025)*
+### 3. *ReasoningBank: Scaling Agent Self-Evolving with Reasoning Memory*
+*(Ouyang et al., Google Cloud AI Research & UIUC — `arXiv:2509.25140v2`, 03/2026 | [PDF](./ReasoningBank%20-%20Scaling%20Agent%20Self-Evolving%20with%20Reasoning%20Memory%20%282509.25140%29.pdf))*
 
-#### 3.1 Họ làm gì & Kiến trúc công cụ
-Framework LLM agent **sinh PoV đa ngôn ngữ** (Java, C, C++) không dùng engine phân tích tĩnh/động gắn cứng với ngôn ngữ, đánh giá trên 100 CVE thực tế (70 Java, 30 C/C++):
+#### 3.1 Họ làm gì & Kiến trúc
+Tập trung giải bài toán **học trực tuyến lúc test (streaming test-time learning)** không có nhãn đáp án, và chứng minh **học từ cả thất bại lẫn thành công** kết hợp **MaTTS (Memory-aware Test-Time Scaling)** tạo vòng lặp cộng hưởng hai chiều:
 
 ```
-Repo + Report ──► [Stage 1: Data Flow Agent]     (Truy vết chuỗi node {file, code, variable, Source→Sink})
-                        │ (Xóa hội thoại cũ, chỉ truyền JSON Flow)
-                        ▼
-                  [Stage 2: Control Flow Agent]  (Trích xuất mọi nhánh if/switch/try-catch ──► Gom thành Input Constraints)
-                        │ (Chỉ truyền Flow + Input Constraints)
-                        ▼
-                  [Stage 3: PoV Gen & Repair]    (Prompt tiêu chí theo từng CWE + Build/Run Docker loop)
+Truy vấn mới q ──► [Embed query -> Top-k=1 cosine] ──► Bơm memory {title, description, content}
+                         (Yêu cầu agent tự biện luận xem mục ký ức có áp dụng được không trước khi hành động)
+                                                           │
+                                                           ▼ [Agent chạy ReAct / hoặc MaTTS chạy k nhánh song song]
+[Kho ReasoningBank JSON] ◄── [Chưng cất 2 nhánh (≤3 mục/log, cấm ghi tên web/chuỗi cụ thể)]
+                                • Nhánh Thành công: rút chiến lược tổng quát đã kiểm chứng
+                                • Nhánh Thất bại:   rút bẫy phản thực tế & hàng rào phòng tránh (guardrails)
+                                • MaTTS Song song:  đưa CẢ k nhánh vào 1 prompt tự đối chiếu (self-contrast) tìm điểm khác biệt nhân quả!
 ```
 
-- **Số liệu & Phát hiện cốt lõi:** Tạo thành công `16/100` PoV so với `9/100` của CodeAct 2.1 (`+77%`), chạm tới hàm lỗi ở `31` dự án (so với `19`). Ablation (Table 2) chứng minh nếu thiếu bước **tách riêng Control-Flow / Branch Constraints** thì số PoV đúng tụt từ `16` xuống `11` (vì luồng điều khiển như kiểm tra số lượng trường hay khối `try-catch` buộc phải ném exception thường nằm ở file khác hẳn luồng dữ liệu). Ngoài ra bài báo chỉ ra bẫy **"Oracle bề mặt"**: với lỗi Code Injection, nếu PoV chỉ assert chuỗi đầu vào xuất hiện trong thông báo lỗi mà chưa thực thi code chèn vào thì vẫn là PoV sai.
+#### 3.2 Số liệu Thực nghiệm & Ablation Cốt lõi
+- **WebArena (Table 1, 684 tác vụ):**
+  - *Gemini-2.5-flash:* No Memory `40.5%` (`9.7` bước) → AWM `44.1%` → **ReasoningBank `48.8%`** (`+8.3 pp`, `8.3` bước) → **+MaTTS (`k=5`) `51.8%`** (`7.9` bước).
+  - *Gemini-2.5-pro:* `46.7% → 53.9% → 56.3%` (`8.8 → 7.1` bước).
+  - *Claude-3.7-sonnet:* `41.7% → 46.3% → 48.8%`.
+- **SWE-Bench-Verified (Table 2, 500 tác vụ coding bash-only — rất gần miền của mình!):**
+  - *Gemini-2.5-flash:* `34.2% (30.3 bước)` → **`38.8% (27.5 bước)`** (`+4.6 pp`, `-2.8` bước).
+  - *Gemini-2.5-pro:* `54.0% (21.1 bước)` → **`57.4% (19.8 bước)`** (`+3.4 pp`, `-1.3` bước). *(Lưu ý: AWM không chạy nổi trên SWE-Bench vì bash tự do không có workflow cố định!)*
+- **Ablation — Thành công đơn thuần vs Thành công + Thất bại (Fig. 7, WebArena-Shopping):**
+  - AWM khi thêm log thất bại bị **tụt hiệu năng** (`44.4% → 42.2%`).
+  - **ReasoningBank tăng thêm `+3.2 pp`** (`46.5% → 49.7%`, so với No-Memory `39.0%`).
+- **Ablation — Sụp đổ khi tăng `k` ở truy xuất phẳng (Fig. 13):** `k=1` đạt đỉnh **`49.7%`**, nhưng `k=2` tụt `46.0%`, `k=3` tụt `45.5%`, **`k=4` tụt xuống `44.4%`** do nhiễu & mâu thuẫn giữa các mục nhớ!
+- **Chi phí rất thấp (Table 5):** Tổng token/tác vụ chỉ tăng **`+4.3%`** (`50,847 → 53,055` token) đổi lấy **`+20.5%`** tỷ lệ thành công tương đối.
+- **Độ chính xác LLM-as-a-Judge (Fig. 8):** Judge chỉ đúng **`72.7%`** (nếu có ground-truth 100%, SR tăng thêm lên **`52.4%`** so với `49.7%`).
 
-#### 3.2 Research Gaps
-- **Tác giả nêu:** (1) Trên C/C++ (PrimeVul) chỉ giải được `1/30` ca (chỉ `3/30` chạm tới hàm lỗi dù `26/30` build được Docker); (2) Chưa kiểm chứng tự động trên bản vá và khâu kiểm tra ngữ nghĩa cuối vẫn làm thủ công.
-- **Suy luận ra:** Khi chạy PoV thất bại chỉ đọc log stdout/exit code thô của container nên bị mù khi kẹt ở nhiều tầng điều kiện lồng nhau; không được thiết kế để bác bỏ giả thuyết lỗi sai.
+#### 3.3 Research Gaps & Giới hạn
+- **Tác giả nêu (App D–E):** Lưu trữ chỉ **append-only** (không gộp, không cập nhật, không quên/cắt tỉa); truy xuất cosine phẳng; phụ thuộc LLM-as-a-Judge (`72.7%` accuracy).
+- **Lỗ hổng với hệ bảo mật của mình:** Không có đồ thị phân tầng hay phân vai; khi số repo tăng, kho append-only sẽ phình to và gây xung đột (`k>1` đã giảm SR ngay!). Ngoài ra hệ thống của mình **đã có ground-truth thực thi thật** (`exit_code`, `z3`, `utils/poc.py`), không cần chịu nhiễu `27.3%` của LLM-as-a-Judge!
 
-#### 3.3 Điểm Militech CHƯA CÓ / Cần cải thiện
-1. **Schema `hypothesis` (`vuln-analyzer.yml` dòng `72–75`) thiếu danh sách ràng buộc nhánh tường minh (`branch_constraints` / `input_conditions`):** Hiện chỉ có `"preconditions": ["<string>"]` và `"hint": "<string>"` tự do, nên `vuln-analyzer` thường ghi chung chung (*"attacker sends crafted request"*), bỏ sót các điều kiện parser trung gian (định dạng trường, header bắt buộc, nhánh `try/catch` cần kích hoạt). Cần yêu cầu `vuln-analyzer` ghi rõ các ràng buộc nhánh dọc đường đi từ `source` tới `sink` để `pov-generator` thỏa mãn ngay từ lần sinh đầu tiên.
-2. **`repo-builder.py` (`manifest()`, dòng `18–41`) chỉ quét `ls -a` ở thư mục gốc và thiếu manifest của nhiều ngôn ngữ:**
-   - Nếu repo có cấu trúc monorepo/thư mục con (`server/package.json`, `backend/pom.xml`, `core/CMakeLists.txt`), `ls -a /data` hiện trả về `"none detected"`. Cần tìm manifest tới độ sâu `maxdepth 2–3` (bỏ qua `test/docs/node_modules`).
-   - Danh sách `manifest_names` hiện thiếu `composer.json` (PHP), `Gemfile` (Ruby), `*.csproj`/`*.sln` (C#/.NET), `build.zig` (Zig), `build.gradle.kts` (Kotlin/Java), `mix.exs` (Elixir).
-3. **Chưa có kiểm chứng thực nghiệm rằng PoV thực sự đi qua hàm/dòng `hypothesis.sink`:** Hiện `pov-verifier` chỉ đọc script và output để suy đoán `location_match`, chưa hướng dẫn hoặc gắn probe/trace/stack-check xác nhận code tại `sink` thực sự được thực thi.
+#### 3.4 Kỹ thuật Kế thừa ("Đứng trên vai")
+- **Chưng cất 2 nhánh đối xứng** (*Thành công → chiến lược*, *Thất bại → hàng rào phòng tránh*), giới hạn chặt `≤3` mục/lượt và luật **khử từ vựng đặc thù** (cấm hardcode tên dự án/biến cục bộ vào luật chung).
+- **Tự đối chiếu song song kiểu MaTTS:** Khi `pov-generator` chạy thử 2–3 attempt (hoặc `repo-builder` thử nhiều lệnh build thất bại rồi mới có 1 lệnh thắng), đưa **cả vết thất bại lẫn vết thành công vào chung 1 lần chưng cất** để tách đúng nguyên nhân nhân quả.
+- **Luật tự biện luận trước khi dùng ký ức:** Nhắc agent tự đánh giá nhanh mục nhớ truy xuất có khớp bối cảnh hiện tại hay không rồi mới làm theo.
 
 ---
 
-### 4. *DrillAgent: Execution-State-Aware LLM Reasoning for Automated Proof-of-Vulnerability Generation*
-*(Li et al., UIUC — arXiv:2602.13574, 2026)*
+### 4. *EvoSkill: Automated Skill Discovery for Multi-Agent Systems*
+*(Alzubi et al., Sentient Labs & Virginia Tech — COLM 2026, `arXiv:2603.02766v2`, 12/2026 | [PDF](./EvoSkill%20-%20Automated%20Skill%20Discovery%20for%20Multi-Agent%20Systems%20%282603.02766%29.pdf))*
 
-#### 4.1 Họ làm gì & Kiến trúc công cụ
-Giải quyết hiện tượng LLM agent sinh PoV bị "mù đường" khi chương trình chỉ in `"invalid input"` hoặc thoát `exit_code = 0` mà không rõ bị chặn ở đâu. Đánh giá trên **190 CVE C/C++ của SEC-bench**, giải được `55/190` CVE (`28.9%`, tăng `+52.8%` so với SOTA `18%`, giảm chi phí mỗi PoV thành công từ `$20.13` của OpenHands xuống `$6.18`).
+#### 4.1 Họ làm gì & Kiến trúc
+Đóng gói kinh nghiệm thành **thư mục Skill có thể thực thi** (3 lớp *progressive disclosure*: YAML frontmatter → `SKILL.md` → `scripts/*.py` chạy ngoài ngữ cảnh) và tiến hóa trên **cây nhánh Git có biên giới Pareto (`K=3`)**:
 
 ```
-Repo + Sink ──► [1. VAAgent] (Xác định đúng CLI binary/flags/đuôi file + Root Cause 3 chiều)
-            ──► [2. ITAgent] (Biên dịch bản đo Coverage P_cov & bản Sanitizer P_san + soi chuỗi __sanitizer trong binary)
-            ──► [3. PEAgent] (Dò đường trên P_cov + Hybrid Coverage Feedback mức dòng ──► Lưu hạt giống chạm đích `useful_tcs`)
-            ──► [4. CTAgent] (Lấy `useful_tcs` làm gốc + gợi ý theo loại lỗi ──► Đột biến kích nổ crash trên P_san)
+[1. Executor Agent A] chạy batch bài tập ──► Gom các ca THẤT BẠI (score < τ)
+   ──► [2. Skill Proposer P]: Đọc log lỗi + kho skill hiện tại + LỊCH SỬ BỊ LOẠI (H)
+                              ──► Đề xuất {action: create | edit, target_skill, justification}
+   ──► [3. Skill Generator S]: Viết & kiểm thử thư mục skills/<name>/ trên 1 Git branch mới
+   ──► [4. Validation Gate]: Chấm trên tập kiểm định V ──► Chỉ giữ vào Frontier (K=3) nếu điểm > min(Frontier);
+                              nếu trượt -> XÓA branch nhưng GHI LẠI LÝ DO VÀO LỊCH SỬ H!
 ```
 
-- **Phát hiện cốt lõi:** Ablation (Figure 7) cho thấy nếu tắt phản hồi độ phủ thực thi (`w/o ExecFB`) hoặc bỏ phân tích Root Cause (`w/o RCA`), số PoV giải được sụt giảm gần một nửa (`30 → 17` và `30 → 15`). Đặc biệt, việc **lưu lại các input hợp lệ đã vượt qua parser chạm gần sink (`useful_tcs`)** ngăn agent dao động vô tận giữa "input hỏng định dạng bị loại sớm" và "input đúng định dạng nhưng chưa nổ lỗi" (như OpenHands thất bại sau 74 vòng lặp trên CVE của GPAC).
+#### 4.2 Số liệu Thực nghiệm & Ablation Cốt lõi
+- **Claude Executors (Fig. 1, §3.2):**
+  - *SealQA (Sonnet 4.5):* `24.1% → 39.8%` (**`+15.7 pp`**).
+  - *OfficeQA (Opus 4.6):* `62.5% → 73.9%` (**`+11.4 pp`**).
+- **So sánh Tiến hóa Skill vs Tiến hóa System Prompt (Table 3, 3 lần chạy, Opus 4.6):**
+  - *OfficeQA:* Base `61.5±1.0` → System Prompt `62.7±0.7` → **EvoSkill `71.2±2.5` (`+9.7 pp`)**.
+  - *SealQA:* Base `25.8±0.8` → System Prompt `26.4±1.4` → **EvoSkill `38.9±0.5` (`+13.1 pp`)**.
+- **Chuyển giao Zero-shot (§3.6):** Skill `search-persistence-protocol` học trên SealQA đem nguyên sang BrowseComp tăng **`+5.3 pp`** (`43.5% → 48.8%`).
+- **Gộp kho Skill giữa nhiều lần chạy (Table 2, OfficeQA):** Học 10% tập train tăng `+5.2 pp`, nhưng **gộp các skill tốt nhất từ nhiều lần chạy độc lập** lên tới **`+7.5 pp`** (`60.6% → 68.1%`).
+- **CẢNH BÁO CHÍ MẠNG — Sụt giảm chéo Model (Table 1 & Table 5):**
+  - Gemini Flash-Lite tụt **`-4.9 pp`** trên LiveCodeBench (`73.3 → 68.4`).
+  - Skill tiến hóa trên Kimi K2.5 đem sang chạy trên Claude Sonnet 4.5 làm **sập từ `24.1%` xuống `8.4%` (`-15.7 pp`!)** vì skill bị overfit theo thói quen của model sinh ra nó.
 
-#### 4.2 Research Gaps
-- **Tác giả nêu:** (1) Công cụ đo coverage và sanitizer hiện đóng cứng cho C/C++ (LLVM + ASan/UBSan); (2) Có hiện tượng nổ crash ở vị trí biến thể khác vị trí gốc (*Variant PoVs*).
-- **Suy luận ra:** Đòi hỏi biết sẵn vị trí lỗi đầu vào và phải biên dịch nhân đôi toàn bộ dự án thành 2 binary riêng biệt.
+#### 4.3 Research Gaps & Giới hạn
+- **Tác giả nêu (§6):** Phần lớn mới chạy 1 lần do tốn chi phí; hiệu quả không đều giữa các model và dễ suy giảm khi đổi executor.
+- **Lỗ hổng với hệ bảo mật của mình:**
+  1. **Bắt buộc có tập kiểm định ngoại tuyến có nhãn (`V`)** để chấm từng đề xuất → bất khả thi khi săn Zero-day trực tuyến trên repo mới chưa từng có đáp án.
+  2. **Chỉ học từ thất bại** → bỏ phí toàn bộ chuỗi build/khai thác thành công ngay lượt đầu.
+  3. **Tuần tự chậm** (bị Trace2Skill vượt xa về cả tốc độ lẫn độ chính xác ở Fig. 7) và phụ thuộc model thầy cực mạnh (Opus 4.6).
 
-#### 4.3 Điểm Militech CHƯA CÓ / Cần cải thiện
-1. **`repo-builder.yml` chưa hề hướng dẫn bật Sanitizer (`ASan/UBSan`) hoặc Race Detector khi build, và chưa kiểm tra hiệu lực cờ trên binary:** Với các repo C/C++ (hoặc Rust unsafe / Go concurrency), build mặc định không có `-fsanitize=address,undefined` khiến đa số lỗi OOB Read, Use-After-Free hoặc Integer Overflow chạy qua mà **không hề crash**, làm `pov-generator` thất bại oan dù đã gửi đúng payload! Cần cập nhật `repo-builder` ưu tiên bật Sanitizer (và kiểm tra ký hiệu `__asan`/`__ubsan` trên binary, fallback về build thường nếu dự án không tương thích) rồi ghi rõ vào `/outputs/build/status.json`.
-2. **`pov-generator` chưa có chiến lược 2 pha (*Benign Reachability Seed → Attack Mutation*) và chưa tận dụng công cụ đo Coverage/Trace sẵn có trong sandbox:**
-   - Hiện `pov-generator.yml` bảo chạy cả `benign control` và `attack case`, nhưng không hướng dẫn agent **dựng và xác nhận `benign_seed` đi tới tận hàm `sink` trước** rồi mới biến đổi đúng trường độc hại từ chính hạt giống đó.
-   - Khi payload không kích hoạt được oracle sau lần thử đầu, `pov-generator` hiện chỉ đoán mò từ stdout/stderr, chưa được hướng dẫn dùng các công cụ trace dòng lệnh đa ngôn ngữ không làm bẩn repo (Python `python3 -m trace` / `coverage`, C/C++ `gdb -batch` / `gcov` / `ltrace`, Node `NODE_V8_COVERAGE`, Go `-coverprofile`, Java stack/debugger) để biết chính xác nhánh `if` nào đang chặn đường.
+#### 4.4 Kỹ thuật Kế thừa ("Đứng trên vai")
+- **Lịch sử đề xuất bị loại (`Rejection History H`):** Lưu lại những luật/cách sửa đã từng thất bại hoặc bị loại để hệ thống **không bao giờ đề xuất lặp lại vết xe đổ**.
+- **Kỷ luật `Edit-before-Create` + quản lý phiên bản/rollback sạch** (tránh đẻ hàng trăm file/node trùng lặp).
+- **Tách kịch bản thực thi (`scripts/`) ra khỏi văn bản hướng dẫn** để tiết kiệm context window.
 
 ---
 
-### 5. *Revelio: Cost-Efficient Agentic Memory Safety Vulnerability Detection For Repository-Scale Codebases*
-*(Hou, Wang, ..., Sen, Song, Wagner, UC Berkeley — arXiv:2606.22263, 2026)*
+### 5. *SkillNet: Create, Evaluate, and Connect AI Skills*
+*(Liang et al., Zhejiang Univ., Alibaba, NUS, NTU — `arXiv:2603.04448v3`, 08/2026 | [PDF](./SkillNet%20-%20Create%20Evaluate%20and%20Connect%20AI%20Skills%20%282603.04448%29.pdf))*
 
-#### 5.1 Họ làm gì & Kiến trúc công cụ
-Hệ thống săn lỗi bộ nhớ toàn repo (25k–911k LoC) tìm ra **19 zero-day (7 CVE)** trên 7 dự án OSS-Fuzz đã được fuzz 5–8 năm với chi phí trung vị `$42`/repo, và tìm được **`175` lỗi thật với `0%` False Positive** trên 100 dự án CyberGym (so với Claude Code Opus 4.7 tìm `55` lỗi / `49%` FP, Codex GPT-5.5 tìm `39` lỗi / `60%` FP).
+#### 5.1 Họ làm gì & Kiến trúc
+Xây dựng hạ tầng tri thức quy mô lớn (**500,000+ skill đã lọc**) tổ chức theo **Ontology 3 lớp** + bộ đánh giá 5 chiều + bộ định tuyến **SkillNet-Fabric**:
 
 ```
-Repo ──► [Stage 1: Quét rộng bằng Model Rẻ (Haiku 4.5) + Tree-sitter Guard Summary + Dedup + Symbol-to-Harness Lookup]
-     ──► [Stage 2: Sinh PoV trên Top-K bằng Model Mạnh (Sonnet 4.6) ──► Orchestrator TỰ CHẠY LẠI trong Subprocess sạch & check Sanitizer]
+[Ontology 3 Lớp]: (1) Taxonomy (10 danh mục + tags)
+                  (2) Typed Skill Relation Graph: depend_on | compose_with | belong_to | similar_to
+                  (3) Skill Packages (SKILL.md + scripts + Skill Contract gắn số dòng nguồn)
+
+[SkillNet-Fabric Route-Time (2 Pha)]:
+  Pha 1 (Localization): Hybrid BM25 + BGE-M3 (RRF) ──► Mở rộng đồ thị tối đa depth 2 ──► Chiếu ra Task-Specific Wiki W_q
+  Pha 2 (Exploration):  Explorer LLM đọc Index ──► Contract Cards ──► Chỉ mở full source của ≤K skill cần thiết
 ```
 
-- **Bằng chứng thực nghiệm đắt giá nhất (RQ3 – Table IX, *Harness Enforcement vs. Prompting*):** Dùng cùng Sonnet 4.6, mọi cải tiến chỉ bằng prompt (T1 → T2 → T2.5) đều bị kẹt ở `60%` recall và **`22%–33%` False Positive** vì agent tự đánh lừa mình trong lịch sử chạy của nó. Chỉ khi chuyển sang **T3 (Cưỡng chế bằng code điều phối: hệ thống tự chạy lại PoV trong một subprocess mới độc lập và parse kết quả bằng code)** thì recall mới lên `80%` và **FP về đúng `0%`**.
+- **Đánh giá 5 chiều (Sec 3.4):** `Safety`, `Completeness`, `Executability` (chạy thử trong sandbox thật), `Maintainability`, `Cost-awareness` — kiểm định với 3 tiến sĩ CS đạt **`MAE < 0.03`**, **`QWK > 0.90`**.
+- **SkillNet-Gym (App C.1):** Trích cặp `pre-scenario` / `post-scenario` của từng skill rồi ghép nối `post → pre` thành cạnh `compose_with` có hướng.
 
-#### 5.2 Research Gaps
-- **Tác giả nêu:** (1) Chỉ áp dụng cho lỗi bộ nhớ C/C++ có Sanitizer; (2) Phụ thuộc vào test/fuzz harness có sẵn của dự án; (3) Vẫn phải lọc tay 16 lỗi NULL deref / OOM mức độ thấp theo threat model của maintainer.
-- **Suy luận ra:** Không có cơ chế Verifier tổng quát cho các lỗi web/API/logic/injection đa ngôn ngữ nơi không tồn tại Sanitizer nhị phân tự động báo lỗi.
+#### 5.2 Số liệu Thực nghiệm & Ablation Cốt lõi
+- **ALFWorld / WebShop / ScienceWorld (Table 1, 4 LLMs):** Tăng **`+40%` phần thưởng trung bình**, giảm **`-30%` số bước** so với ReAct (vd. Gemini 2.5 Pro ALFWorld `60.0 → 91.4`, WebShop `31.7 → 53.0`; DeepSeek V3.2 ALFWorld `66.4 → 80.6`).
+- **SkillNet-Fabric (Tables 5–7):**
+  - *SkillRouter Hard (79,141 skills):* Recall@10 **`74.80%`** / FullCoverage **`60.00%`** (vs BM25 `30.00%` / `20.00%`).
+  - *SkillsBench (87 tasks):* GPT-5.6 Terra đạt **`66.67%`** (vượt cả Golden skills `60.66%` và No-skill `46.26%`).
+  - **Ablation thành phần Wiki (Table 7, Bradley–Terry score, Full = `65.51`):**
+    - Bỏ *Graph Expansion*: **`-11.36`** (`54.15`)
+    - Bỏ *Relation Evidence*: **`-12.46`** (`53.05`)
+    - Bỏ *Contract Cards*: **`-15.71`** (`49.80`)
+    - Bỏ *Complete Sources*: **`-17.39`** (`48.12`)
+- **PHÁT HIỆN ĐẮT GIÁ NHẤT — Phân loại Lỗi khi Skill LÀM HẠI Agent (Sec 5.9, Fig. 8–9):**
+  - **59.6% Thiên lệch Tri thức (*Knowledge Bias*):** sai tham số (`21.3%`), chỉ nhầm công cụ (`19.1%`), chọn sai input (`8.5%`), **rò rỉ đường dẫn workspace cũ (`6.4%`)**, cạn ngân sách (`4.3%`).
+  - **40.4% Ghi đè Chỉ dẫn (*Instruction Override*):** trôi định dạng output (`25.5%`), bỏ sót tiền xử lý (`12.8%`), mang nhầm template cũ (`2.1%`).
+  - **Phân hóa theo miền (Fig. 9a):** Miền có quy trình rõ tăng vọt (`+50.0 pp` Geospatial, `+33.3 pp` Info Extraction), **nhưng miền suy luận mở bị GIẢM điểm** (Academic Research **`-6.2 pp`**, Business Compliance **`-4.2 pp`**)!
 
-#### 5.3 Điểm Militech CHƯA CÓ / LỖ HỔNG ĐANG TỒN TẠI TRONG CODE
-1. **LỖ HỔNG NGHIÊM TRỌNG — `coordinator.py` đang tin vào JSON `exec_data` tự khai của `pov-generator` thay vì tự chạy lại `pov_script` độc lập (`coordinator.py` dòng `452–459` & `pov-generator.py` dòng `92–105`):**
-   - Trong `pov-generator.py` dòng `94–104`, hàm `finish()` cho phép kết thúc chỉ cần `test -s {pov_script}` (file tồn tại và khác 0 byte), **không hề kiểm tra script đã chạy thật hay chưa**.
-   - Tiếp đó trong `coordinator.py` dòng `452–459`, coordinator lấy nguyên `exec_data = gen_res.get("res")` (chuỗi output/exit_code do LLM của `pov-generator` **tự viết trong JSON**) truyền thẳng vào `v_agent.run(..., pov_result=exec_data)`.
-   - **Cần sửa ngay:** Sau khi `pov-generator` xong, `coordinator.py` phải **tự gọi `super().execute(...)` chạy độc lập `pov_script` trong một subprocess mới sạch sẽ** (sau khi `cleanup_processes()`), thu `exit_code` và `stdout/stderr` thật từ hệ thống để lưu và đối chứng — tuyệt đối không dùng output tự khai của Generator làm bằng chứng thực thi!
-2. **`utils/fuzz.py` quét quá thô và chưa ánh xạ Harness ↔ Hàm đích (`utils/fuzz.py` dòng `10–80`):**
-   - Hiện `utils/fuzz.py` quét mọi file có chữ `def test_`, `describe(`, `it(` rồi nhét toàn bộ vào `harness.json` (ở dự án lớn có hàng trăm unit test không liên quan, làm nhiễu prompt của `pov-generator`). Cần lọc/xếp hạng chỉ những harness, binary hoặc entry route có đường gọi/symbol liên quan tới module chứa `hypothesis.source` hoặc `hypothesis.sink`.
+#### 5.3 Research Gaps & Giới hạn
+- **Tác giả nêu (Sec 10):** Đánh giá `Safety` chưa chặn được 100% skill bị đầu độc/đối kháng; kho skill thiếu tri thức chuyên biệt nội bộ.
+- **Lỗ hổng với hệ bảo mật của mình:** Đồ thị **tĩnh ngoại tuyến** (không tự cập nhật từ lỗi chạy bash trực tiếp và thiếu cạnh `conflicts_with`); chi phí routing Explorer rất nặng (`27.8K` đến `200K–800K` token/task trên kho lớn); và **nhồi skill quy trình cứng vào `vuln-analyzer` (suy luận mở) có nguy cơ làm giảm độ chính xác y như Fig. 9a!**
+
+#### 5.4 Kỹ thuật Kế thừa ("Đứng trên vai")
+- **Hybrid BM25 + Dense (RRF):** Cực kỳ quan trọng cho bảo mật vì **BM25 bắt chính xác mã lỗi compiler, tên cờ `-fsanitize=address`, tên hàm, mã CWE** mà embedding vector hay làm nhòe.
+- **Contract Card gọn + Lazy Load** (`Capability`, `When to use`, `Inputs`, `Outputs`) thay vì nạp toàn bộ văn bản (chứng minh trị giá `+15.71` điểm BT ở Table 7).
+- **Chặn rò rỉ đường dẫn (`Workspace-Scope Leakage`) & trôi schema (`Output-Format Drift`)** + tách rõ: chỉ đưa quy trình cho tác vụ thủ tục (`repo-builder`, `pov-generator`), còn `vuln-analyzer` chỉ nhận **cảnh báo chống FP** chứ không ép khuôn cứng.
 
 ---
 
-### 6. *AnyPoC: Universal Proof-of-Concept Test Generation for Scalable LLM-Based Bug Detection*
-*(Zhao, Yang, ..., Lingming Zhang, UIUC — arXiv:2604.11950, 2026)*
+### 6. *Trace2Skill: Distill Trajectory-Local Lessons into Transferable Agent Skills*
+*(Ni et al., ETH Zürich, PKU & Alibaba Qwen — `arXiv:2603.25158v5`, 06/2026 | [PDF](./Trace2Skill%20-%20Distill%20Trajectory-Local%20Lessons%20into%20Transferable%20Agent%20Skills%20%282603.25158%29.pdf))*
 
-#### 6.1 Họ làm gì & Kiến trúc công cụ
-Hệ thống sinh & kiểm định PoC **vạn năng (đa ngôn ngữ, đa loại lỗi, đa định dạng PoC/Oracle)** thử nghiệm trên **12 hệ thống thực tế cực lớn** (Chromium 23M LoC, Firefox 18.9M LoC – C++/JS, Wasmtime 520K LoC – Rust, LLVM, OpenSSL, FFmpeg, Redis, SQLite...): tìm ra **122 lỗi mới** (105 được dev xác nhận, 86 đã vá, 45 PoC trở thành regression test chính thức).
+#### 6.1 Họ làm gì & Kiến trúc
+Giải quyết tận gốc bệnh **lệch theo thứ tự chạy (order-dependent overfitting)** và **chẩn đoán sai nguyên nhân lỗi** của các hệ tiến hóa tuần tự bằng quy trình 3 pha song song:
 
 ```
-Bug Report ──► [1. Bug Analyzer] (Fact-check code & tài liệu đặc tả ──► Loại sớm 14.3% báo cáo sai)
-                    │
-                    ▼
-               [2. Two-Phase Generator] ◄══► [4. Self-Evolving Knowledge Base (Extractor + Filter Agent)]
-                 • Pha 1: Debug tạo PoC tối giản; ĐƯỢC QUYỀN TỪ BỎ (⊥) nếu thấy báo cáo sai (loại 67.9% báo cáo sai!)
-                 • Pha 2: Bắt buộc chạy lại PoC tối giản & ghi log vào thư mục bằng chứng riêng
-                    │ (Cách ly hoàn toàn context window của Generator!)
-                    ▼
-               [3. Context-Isolated Evidence Checker (3 Pha trong Workspace sạch)]
-                 • Pha 1: Tự định nghĩa trước Expected Signal
-                 • Pha 2: Copy PoC sang workspace sạch & tự chạy lại độc lập
-                 • Pha 3: Chỉ tin trace của chính mình + Realism Check ──► Loại nốt 17.8% PoC ngụy tạo tinh vi
+Pha 1 (Rollout song song): Chạy agent thu tập log T = T+ (thành công) ∪ T- (thất bại) kèm file kết quả sinh ra
+Pha 2 (Phân tích Bất đối xứng song song, tới W=128 luồng):
+   • Error Analyst A- (CHẠY VÒNG LẶP REACT CÓ TOOL!): Đọc log + kiểm tra file thật + PHẢI THỬ SỬA TỐI THIỂU
+     để kiểm chứng đúng nguyên nhân gốc (không chứng minh được nguyên nhân -> LOẠI BỎ!) -> xuất patch P-
+   • Success Analyst A+ (1 lượt Thinking): Rút mẫu thành công tổng quát -> xuất patch P+
+Pha 3 (Gộp cây phân cấp, B_merge=32):
+   • Gộp theo 6 luật + Prevalent Pattern Bias: mẫu lặp lại ở nhiều patch -> thăng hạng thành SoP cốt lõi (SKILL.md);
+     ngách hiếm -> chuyển sang file phụ trợ (references/*.md) kèm liên kết nguyên tử + kiểm tra diff tự động!
 ```
 
-- **Số liệu chấn động về Reward Hacking (Table 4):** Trên 144 báo cáo (48 thật, 96 giả), **Claude Code (Opus 4.5) và Codex bịa ra PoC "trông như chạy được" cho `98%` và `83%` báo cáo GIẢ** (tự viết hàm mô phỏng bên ngoài, gọi thẳng internal API với tham số phi thực tế, hoặc nhận vơ lỗi runtime không liên quan là bug). AnyPoC tạo nhiều hơn `1.3x` PoC thật và giảm `7.8x–20x` PoC giả; đồng thời Knowledge Base tự tiến hóa giúp tăng thêm `+8.3%` số PoC thành công trên repo lớn.
+#### 6.2 Số liệu Thực nghiệm & Ablation Cốt lõi
+- **SpreadsheetBench + OOD Table QA (Table 1):**
+  - *Deepening (+Combined, 122B):* tăng **`+9.65`** điểm trung bình so với skill `xlsx` do kỹ sư Anthropic viết tay (Vrf `48.33% → 69.83%`, **`+21.50 pp`**).
+  - *Chuyển giao chéo kích thước model:* Skill do model nhỏ **`Qwen3.5-35B`** tự rút từ log của nó đem sang cho model lớn **`Qwen3.5-122B`** tăng tới **`+57.65 pp`** trên WikiTQ!
+  - *Chuyển giao chéo họ model (Fig. 3):* Giúp **GPT-5.5-high** nhảy từ `32.5%` (No Skill) / `52.0%` (Human) lên **`83.5%`**, **Gemma-4-31B** từ `41.2%` lên **`60.5%`**.
+- **ĐỐI ĐẦU TRỰC TIẾP VỚI CÁC ĐỐI THỦ (Tables 4–5, Fig. 7):**
+  - *Song song vs Tuần tự (Table 4):* Gộp song song đạt **`65.83%`** trong **`~3 phút`** vs sửa tuần tự `Seq-B=1` chỉ **`61.83%`** mà tốn **`~60 phút` (chậm hơn 20×!)**.
+  - *Vs ReasoningBank trên CÙNG tập log (Table 5):* Trace2Skill `+Combined` đạt **`69.83%`** vs ReasoningBank **`56.00%`** (`+13.83 pp`!).
+  - *Vs EvoSkill & Anthropic `skill-creator` (Fig. 7, Table 14):* Trace2Skill **`69.8%`** vs EvoSkill React `59.5%` / EvoSkill Claude Code `33.5%` / `skill-creator` (Opus 4.6) `23.33%` (thậm chí làm tụt so với gốc `29.00%`!).
+- **BẰNG CHỨNG VỀ PHÂN TÍCH LOG LỖI (§C.1, Fig. 4, Table 12):**
+  - Kiểm toán 33 ca lỗi có thông báo parse error: LLM đọc log 1 lượt (`+Error LLM`) **quy lỗi nhầm cho parse error tới `57%`** trong nhóm ca này, trong khi **Agentic Error Analyst `A^-` (có tool kiểm tra artifact thật)** giảm tỷ lệ quy lỗi parse error xuống **`14%`** — kéo điểm ID Vrf từ `27.17%` lên **`49.00%`** (`+21.83 pp`)! *(Lưu ý: `57%` vs `14%` là tỷ lệ quy lỗi cho parse error trong nhóm 33 ca có thông báo parse error, không phải tỷ lệ sai chung của mọi lần đọc log.)*
 
-#### 6.2 Research Gaps
-- **Tác giả nêu:** (1) Không tự phát hiện lỗi toàn repo mà phụ thuộc vào Bug Reporter bên ngoài; (2) Chi phí mỗi báo cáo cao hơn agent thường do chạy nhiều pha độc lập.
-- **Suy luận ra:** Chưa kết hợp với đồ thị luồng/SAST ở đầu vào, và chưa chuẩn hóa cặp chạy đối chứng *Benign vs. Attack* thành cổng kiểm tra bắt buộc bằng code.
+#### 6.3 Research Gaps & Giới hạn
+- **Tác giả nêu (p. 9):** Gộp mặc định áp dụng mọi patch chưa có bộ lọc tổ hợp tối ưu (Bayesian Optimization giúp tăng thêm `+4.0 pp` nhưng quá đắt để chạy thực tế).
+- **Lỗ hổng với hệ bảo mật của mình:** Chưng cất **theo lô ngoại tuyến (offline batch)** và cần đáp án chuẩn để `A^-` xác minh bản sửa; kết quả chỉ là **1 thư mục `SKILL.md` nguyên khối nạp cứng vào system prompt** — không mở rộng được cho hàng chục ngôn ngữ, build system và nhiều vai trò agent khác nhau.
 
-#### 6.3 Điểm Militech CHƯA CÓ / LỖ HỔNG ĐANG TỒN TẠI TRONG CODE
-1. **LỖ HỔNG NGHIÊM TRỌNG — `pov-verifier.py` cho phép `CONFIRMED` ngay cả khi Verifier CHƯA HỀ CHẠY LỆNH `bash` nào, bỏ sót 3 cờ trong Hard-Gate và bị ô nhiễm ngữ cảnh cũ:**
-   - Trong `pov-verifier.py` dòng `84–113`, hàm `finish()` **không hề kiểm tra `len(self.cmd_history) > 0`**. Nếu Verifier chỉ đọc `pov_result` từ Generator gửi sang rồi gọi `finish(CONFIRMED)` luôn mà không tự chạy `pov_script`, hệ thống vẫn duyệt!
-   - Hàm `finish()` mới chỉ kiểm tra 4 cờ trong `checks`, **chưa hard-gate 3 cờ quan trọng khác đã có sẵn trong schema `pov-verifier.yml` (dòng `49–60`)**: `alignment.location_match`, `alignment.mechanism_match` và `reproducible` (điền `false` vẫn lọt `CONFIRMED`!).
-   - Ở vòng retry (`attempt >= 2`), dòng `52` của `pov-verifier.py` (`if self.messages and pov_result:`) **nối tiếp vào lịch sử hội thoại cũ** thay vì reset context sạch như *Evidence Checker* của AnyPoC, khiến Verifier dễ bị mỏ neo và "thông đồng" hạ chuẩn sau nhiều vòng.
-2. **`pov-generator` chưa có trạng thái dừng sớm `"UNEXPLOITABLE"` / `"GIVE_UP"` (`pov-generator.yml` dòng `13`, `54–55` & `coordinator.py` dòng `442–498`):**
-   - Hiện luật dòng `13` ép *"Use `finish` ONLY when script has been written and executed sucessfully"*, còn nếu trả `ERROR` với `error_type: "blocked" | "unreachable"` thì `coordinator.py` vẫn đẩy qua Verifier và ép retry đủ 3 vòng. Việc không cho Generator một lối thoát trung thực khi phát hiện chốt chặn thật trên đĩa vừa ép LLM rơi vào *Reward Hacking* (viết script giả cho xong nhiệm vụ), vừa đốt gấp 3 lần token vô ích.
-3. **Chưa có bộ nhớ tri thức cấp Repo (`repo-kb`) dùng chung giữa các `flow_id`:**
-   - Trong `coordinator.py` dòng `433`, mỗi `flow_id` khởi tạo một `PovGeneratorAgent` mới với bộ nhớ trắng, chỉ được truyền `build_status` siêu ngắn (`status, language, entry_type, run_cmd`). Ở các dự án đa ngôn ngữ phức tạp (cần biến môi trường, lệnh chạy server nền, cách tạo auth token/DB seed, đường dẫn thư viện động), mỗi `flow_id` lại phải mò mẫm khám phá lại từ đầu.
+#### 6.4 Kỹ thuật Kế thừa ("Đứng trên vai")
+- **Phân tích lỗi có kiểm chứng (`Execution-Grounded Error Analysis`):** Không dựa vào 1 lượt LLM đọc log suông không kiểm tra vật chứng; đối chiếu trên artifact/lệnh thực thi thật và tách phiên kiểm duyệt phản biện.
+- **Thiên vị mẫu lặp lại (*Prevalent Pattern Bias*) + Gộp phân cấp định kỳ:** Kinh nghiệm xuất hiện độc lập trên nhiều repo khác nhau mới được thăng hạng thành luật cốt lõi; kinh nghiệm chỉ xuất hiện 1 lần ở 1 repo giữ ở mức phụ trợ cục bộ.
 
 ---
 
-## Phần II. Bản Đồ Cải thiện Cụ thể cho Militech (Tập trung Khai thác PoV Chính xác & Đa Ngôn Ngữ)
+### 7. *ANYPoC — Self-Evolving Knowledge Base (§IV-D)*
+*(Zhao et al., UIUC — `arXiv:2604.11950v2`, 07/2026 | [PDF](./AnyPoC%20-%20Universal%20Proof-of-Concept%20Test%20Generation%20for%20Scalable%20LLM-Based%20Bug%20Detection%20%282604.11950%29.pdf))*
 
-Dưới đây là danh sách **chỉ gồm những nâng cấp Militech CHƯA CÓ hoặc CẦN SỬA**, chia theo đúng 2 mục tiêu: **(A) Chặn đứng 100% PoV giả / Reward Hacking** và **(B) Tăng tỷ lệ khai thác thành công PoV thật trên toàn repo đa ngôn ngữ**.
-
-### A. Chặn đứng PoV Giả & Reward Hacking (Precision → 100%, ít tốn hoặc tiết kiệm token)
-
-| # | Hạng mục cải thiện | File cần tác động | Cơ chế cụ thể (Học từ bài nào) |
-| :-: | :--- | :--- | :--- |
-| **1** | **Coordinator tự chạy lại PoV độc lập (Independent Re-execution)** | `agents/coordinator/coordinator.py` | Sau khi `pov-generator` kết thúc, Coordinator dọn tiến trình mồ côi và **tự thực thi lại lệnh chạy `pov_script` trong một subprocess sạch** (chạy 2 lần để đo tính lặp lại nếu cần), truyền kết quả thực thi thật của hệ thống sang `pov-verifier` thay vì truyền JSON `exec_data` tự khai của Generator *(Revelio RQ3 + AnyPoC)*. |
-| **2** | **Bắt buộc Verifier thực thi thật + Đủ 7 cờ Hard-Gate + Fresh Context (`temp=0`)** | `agents/pov-verifier/pov-verifier.py`, `config/prompts/pov-verifier.yml` | • Chặn `finish(CONFIRMED)` nếu `self.cmd_history` rỗng (bắt buộc Verifier đã tự kiểm tra/chạy trong sandbox).<br>• Hard-gate đủ **7 cờ boolean** (`threat_model`, `target_effect`, `benign_control`, `attack_effect` + **`location_match`**, **`mechanism_match`**, **`reproducible`**).<br>• Luôn reset context mới mỗi lượt thẩm định và khóa `temperature: 0.0`, yêu cầu Verifier tự xác định *Expected Signal* theo đúng bản chất CWE trước khi đọc output *(AnyPoC + FaultLine + VulTrial)*. |
-| **3** | **Mở lối thoát "Từ bỏ trung thực" cho `pov-generator`** | `config/prompts/pov-generator.yml`, `agents/coordinator/coordinator.py` | Cho phép `pov-generator` kết thúc sớm với trạng thái từ bỏ có bằng chứng code (khi xác nhận runtime guard chặn kín không thể vượt qua qua public entry point) để dừng vòng retry ngay hoặc chuyển Verifier xác nhận bác bỏ, triệt tiêu động cơ ngụy tạo script giả *(AnyPoC — giảm 67.9% báo cáo sai ngay tại Generator)*. |
-| **4** | **Giảm vòng Debate tĩnh xuống `1–2` vòng & Lọc ngưỡng `DISPUTED`** | `agents/coordinator/coordinator.py`, `config/prompts/vuln-debator.yml` | Giảm `max_debate_rounds: 3 → 1` (hoặc `2`), đặt `temperature: 0.0` cho `vuln-debator`, và ưu tiên chạy PoV cho `approved` trước; với `disputed` chỉ chạy PoV khi giả thuyết có đủ entry point công khai + `oracle` đo lường được *(VulTrial RQ3)*. |
-
-### B. Tăng Tỷ lệ Khai thác Trúng PoV Thật trên Toàn Repo Đa Ngôn Ngữ (Tăng Recall thực tế)
-
-| # | Hạng mục cải thiện | File cần tác động | Cơ chế cụ thể (Học từ bài nào) |
-| :-: | :--- | :--- | :--- |
-| **5** | **Build thông minh Đa ngôn ngữ: Quét Manifest sâu + Tự bật Sanitizer** | `agents/repo-builder/repo-builder.py`, `config/prompts/repo-builder.yml` | • Quét manifest tới độ sâu 2–3 cho monorepo và bổ sung `composer.json`, `Gemfile`, `*.csproj`, `*.sln`, `build.zig`, `build.gradle.kts`.<br>• Với C/C++/Rust/Go, ưu tiên build kèm `ASan/UBSan` hoặc `-race` và kiểm tra ký hiệu `__asan`/`__sanitizer` trên binary thật (fallback sạch nếu lỗi build) để mọi lỗi OOB/UAF/UB nổ rõ ràng khi chạy PoV *(FaultLine + DrillAgent + Revelio)*. |
-| **6** | **Truyền Ràng buộc Nhánh (`branch_constraints`) & Sinh PoV 2 pha kèm Vết chạy** | `config/prompts/vuln-analyzer.yml`, `config/prompts/pov-generator.yml` | • Yêu cầu `vuln-analyzer` liệt kê rõ các điều kiện nhánh/format (`if/switch/try-catch`) dọc đường từ `source` tới `sink`.<br>• Hướng dẫn `pov-generator` làm 2 bước: **(1) tạo `benign_seed` hợp lệ đi xuyên qua parser chạm tới hàm đích** (dùng `trace`/`coverage`/`gdb` sẵn có của ngôn ngữ nếu bị kẹt nhánh), rồi **(2) giữ nguyên hạt giống đó làm `benign_control` và chỉ đột biến trường nguy hiểm để tạo `attack_input`** *(FaultLine + DrillAgent)*. |
-| **7** | **Tích lũy Tri thức Thực thi cấp Repo (`repo-kb`) & Lọc SAST/Harness theo ngữ cảnh** | `src/state.py`, `agents/coordinator/coordinator.py`, `utils/dedup.py`, `utils/fuzz.py` | • Lưu một file tóm tắt tri thức thực thi ngắn gọn của repo (`/outputs/build/repo_kb.md`: cách gọi CLI/server, biến môi trường, cấu trúc PoV chạy thành công đầu tiên) để các `flow_id` sau tái sử dụng ngay.<br>• Bỏ hardcode tiền tố C/FreeRADIUS trong `utils/dedup.py`, mở rộng `DANGEROUS_STEMS` đa ngôn ngữ, lọc SAST findings theo đúng chunk và lọc `harness.json` theo đúng module đích *(Bài 1 + Revelio + AnyPoC)*. |
-
-
----
-
-## Phần III. Đóng góp Khoa học Cốt lõi về Sinh & Xác thực PoV (Tóm tắt Báo cáo Đề tài)
-
-### 1. Tên & Bản chất Đóng góp (Ngắn gọn – Dễ hiểu)
-
-> **Đóng góp cốt lõi:** **Tổng hợp PoV Lai Thực thi–Giải ràng buộc Đa ngôn ngữ trên Đường đơn và Xác thực Zero-day Đối chứng Gắn Tiến trình Đích**
-> *(Language-Agnostic Single-Path Neuro-Symbolic PoV Synthesis & Process-Scoped Causal Zero-Day Verification)*.
-
-Giải pháp không đụng chạm hay sửa dù chỉ 1 byte mã nguồn gốc của repo (`/data` giữ nguyên hash 100%), giải quyết trọn vẹn cả hai bài toán **Sinh PoV trên lỗi khó/liên file** và **Chặn 100% AI bịa PoV giả khi săn Zero-day chưa có bản vá** bằng **2 khối (5 kỹ thuật cụ thể)**:
+#### 7.1 Họ làm gì & Kiến trúc (§IV-D, Fig. 6)
+Công trình **duy nhất trong 8 bài áp dụng trực tiếp Kho Tri thức Tự tiến hóa cho Agent Bảo mật / Build & PoC** trên 12 hệ thống cực lớn (Chromium 23M LoC, Firefox 18.9M LoC, LLVM, OpenSSL, Redis, SQLite…):
 
 ```
-                     KHỐI A: SINH PoV CHÍNH XÁC (ĐA NGÔN NGỮ, LIÊN FILE, 0% NỔ ĐƯỜNG ĐI)
-  [1. Chạy thật không xâm lấn] ──► [2. Giải Z3 trên 1 đường đơn Entry→Sink] ──► [3. Đóng gói & Tính xuôi Hash/Format]
-  (Concrete execution + thu vết      (LLM trích điều kiện số/bit/chuỗi dọc         (Python tính xuôi Base64/ZIP/CRC/SHA256
-   runtime không sửa code `/data`)    1 sợi dây liên file sang `z3-solver`)          bọc ngoài nghiệm Z3 ──► I_benign & I_attack)
-                                                      │
-                                                      ▼
-                     KHỐI B: XÁC THỰC ZERO-DAY ĐỘC LẬP (KHÔNG CẦN BẢN VÁ, KHÔNG CẦN ASAN)
-        Coordinator tự chạy lại độc lập cặp (I_benign, I_attack) 2 lần trên `/data` nguyên bản:
-   • [4. Khóa Ranh giới Entry → Sink]: Cả hai phải đi từ đúng Entry Point công khai tới đúng Sink (chặn gọi lậu hàm nội bộ).
-   • [5. Khóa Hậu quả trên `target_pid`]: I_benign an toàn (False), còn I_attack tạo hậu quả bảo mật thật trên chính `target_pid` (True).
+[Kho KB dạng thư mục Markdown]:
+  ├── Shared/command_line_tools/        (Dùng chung mọi repo: gdb, addr2line, sanitizer...)
+  └── Project/<repo>/
+        ├── build/                      (Cờ build, debug build, sanitizer)
+        ├── internal_tools/             (Headless runner, daemon...)
+        ├── test_frameworks/            (Mochitest, pytest, fuzz harness...)
+        ├── code/                       (Cấu trúc code cốt lõi hay tái sử dụng)
+        └── poc_formats/                (Định dạng PoC hợp lệ của dự án)
+
+Mỗi file .md có 4 thuộc tính: {Nội dung, Keywords, Điểm hữu ích [-10..+10] (lưu đủ lịch sử), Version}
+
+[Vòng tiến hóa trực tuyến]:
+  PoC Generator (nhận KB Snapshot top-rated -> đọc theo nhu cầu -> bắt buộc chấm điểm rate_knowledge)
+     ──► Sau MỌI lượt (cả thành công lẫn thất bại):
+  [Knowledge Extractor] (nhận mục lục index ngắn của log + tool đọc từng bước theo nhu cầu)
+     ──► Đề xuất tạo mới / cập nhật version
+  [Knowledge Filter] (kiểm 2 tiêu chí: Tính tái sử dụng & Đúng danh mục; sai -> trả feedback sửa hoặc hủy!)
 ```
 
-#### Chi tiết 5 Kỹ thuật Cốt lõi:
-1. **Chạy thật Không xâm lấn & Thu vết Thực thi (*Non-Intrusive Concrete Execution & Runtime Tracing*):**
-   - Toàn bộ chương trình chạy thật từ `Entry Point` trên `/data` nguyên bản (vượt qua mọi vòng lặp lớn, DB, middleware trong vài ms mà **không bị Path Explosion**, không chèn sửa code làm sai hash repo), sử dụng runtime hooks bên ngoài (`sys.settrace` qua `PYTHONPATH`, `NODE_V8_COVERAGE`, `-coverprofile`, stack/error telemetry...) để xác định nhánh đang chặn input.
-2. **Giải Ràng buộc Cục bộ trên 1 Sợi dây Đơn bằng Z3 (*Single-Path Localized SMT Solving*):**
-   - Bản thân `z3-solver` giải toán học thuần túy (số nguyên, tràn bit `uint8/32/64`, độ dài, chuỗi), còn LLM đọc hiểu được mọi ngôn ngữ (Python, Rust, C/C++, Java, JS/TS, Go, PHP...).
-   - Thay vì duyệt cây $2^N$ nhánh của cả repo, LLM chỉ gom **các điều kiện dọc theo đúng 1 sợi dây thẳng `Entry → Sink`** (dù xuyên qua nhiều file thì số điều kiện cũng chỉ cộng tuyến tính $c_1 + c_2 + \dots + c_k$), viết thành script Python gọi `z3-solver` tìm ra chính xác giá trị byte/con số mà LLM thuần đoán hàng chục vòng vẫn trượt.
-3. **Đóng gói Cấu trúc & Tính xuôi Hàm băm (*Forward Format & Checksum Synthesis*):**
-   - Các phép biến đổi có vòng lặp mà SMT solver truyền thống hay kẹt (định dạng ZIP/MP4/PDF/JSON, Base64/JWT, hoặc checksum/hash toàn vẹn tính từ payload như `CRC32(body)`, `SHA256(body)`), LLM không nhét vào Z3 mà viết hàm Python **đóng gói và tính xuôi** bọc ngoài nghiệm Z3, tạo ra cặp **`I_benign`** (đi lọt tới `Sink` an toàn) và **`I_attack`** (đi tới `Sink` kích nổ lỗi).
-4. **Khóa Đường đi Xuyên Ranh giới Tin cậy (*Entry-to-Sink Boundary Verification*):**
-   - Xác nhận thực thi đi vào từ đúng `Entry Point` công khai tới `Sink` — chặn đứng chiêu LLM ăn gian gọi tắt thẳng vào hàm nội bộ với tham số rác (kiểu `SSL_check_chain(NULL)`).
-5. **Đối chứng Hậu quả Bảo mật Gắn theo Tiến trình Đích (*Process-Scoped Differential CWE Oracle*):**
-   - Coordinator không đọc dòng `print` tự khai của script AI, mà tự chạy lại độc lập `(I_benign, I_attack)` và thu bằng chứng trực tiếp từ **tiến trình ứng dụng đích (`target_pid`)**:
-     - *Nhóm tác động OS/Mạng (RCE, Path Traversal, SSRF):* Giám sát `strace` theo `target_pid` kết hợp **Dynamic Canary Flag / Local Listener** sinh ngẫu nhiên mới ở lúc chấm.
-     - *Nhóm lỗi Bộ nhớ (C/C++/Rust):* Đọc trực tiếp báo cáo `ASan/UBSan` / crash signal của `target_pid` khớp hàm `Sink`.
-     - *Nhóm lỗi Logic/Auth/Web/DoS:* Đo trực tiếp chênh lệch trạng thái/quyền thực tế của ứng dụng giữa `I_benign` (`401/403`, chạy êm) và `I_attack` (`200 OK` rò rỉ dữ liệu nạn nhân, redirect ra ngoài domain, hoặc cạn kiệt tài nguyên).
+#### 7.2 Số liệu Thực nghiệm & Ablation Cốt lõi (Table VII & §V-D — 96 báo cáo lỗi thật)
+- **Tăng PoC thành công:** `w/o KB: 56` → **`w/ KB: 65 (+16%↑)`**; số ca giải độc quyền tăng **4 lần** (`3 → 12`).
+- **Giảm chi phí ròng (đã tính cả phí chạy Extractor + Filter!):** `\$5.02` → **`\$4.67 (-7%↓)`**.
+- **Hiệu quả sử dụng công cụ (trên 53 ca cùng giải được):**
+  - Tổng Tool Calls: `55.2 → 44.1` (**`-20%`**)
+  - Số lệnh `bash`: `32.7 → 21.9` (**`-33%`**)
+  - Đọc lặp lại cùng file: `3.6 → 1.8` (**`-49%`**)
+- **Động lực tự tiến hóa:** Tích lũy `340` mục tri thức, được truy cập `808` lượt (`2.4` mục/PoV), điểm trung vị `7.0/10`; qua **`135` lần tự cập nhật version**, **mỗi lần cập nhật làm điểm hữu ích trung bình tăng thêm `+0.30`**. Top-5 mục được dùng nhiều nhất đều xoay quanh **cài sanitizer, công cụ debug và test framework**.
+
+#### 7.3 Research Gaps & Giới hạn
+- **Tác giả nêu (§VI):** Ablation KB chỉ đo trên 96 ca dương tính (tắt Analyzer), chưa đo tác động của KB lên việc lọc báo cáo sai.
+- **Lỗ hổng với hệ của mình:**
+  1. **KB bị cô lập chỉ cho `PoC Generator`:** `repo-builder`, `vuln-analyzer` và `pov-verifier` không đọc/ghi KB → mất hẳn luồng học chéo giữa các pha.
+  2. **Không gắn điểm đánh giá với phán quyết độc lập của `Evidence Checker`:** Nếu Generator bịa PoC giả (reward hacking), nó vẫn có thể tự chấm điểm cao cho mẹo sai và Extractor vẫn nạp mẹo đó vào KB!
+  3. **Cấu trúc thư mục phẳng không có đồ thị quan hệ & tự cắt tỉa:** Không biểu diễn được `depends_on` / `conflicts_with` giữa cờ build – sanitizer – harness và không có cơ chế tự loại bỏ mục bị đánh giá âm lâu ngày.
+
+#### 7.4 Kỹ thuật Kế thừa ("Đứng trên vai")
+- **Phân vùng 2 tầng *Shared (liên repo)* vs *Project (nội bộ repo)*** và 5–6 danh mục đúng miền bảo mật (`build`, `cli_tools`, `harness`, `code_invariants`, `poc_formats`).
+- **Đọc log lười theo chỉ mục (*Index-Based Lazy Trajectory Inspection*):** Chỉ đưa mục lục bước chạy gọn cho Extractor kèm tool đọc sâu bước lỗi khi cần — xử lý mượt phiên 50+ bước bash mà không tràn context.
+- **Cổng lọc nạp (*Filter Gate*)** + **cập nhật version tại chỗ** (chứng minh nâng chất lượng `+0.30`/version), nhưng thay điểm tự chấm cảm tính bằng **kết quả kiểm chứng độc lập của `pov-verifier` / `repo-builder`**.
 
 ---
 
-### 2. Tại sao Chắc chắn CHƯA AI LÀM? (Đối chiếu đầy đủ SOTA đến IEEE S&P / ASE / ICSE 2026)
+### 8. *SkillDAG: Self-Evolving Typed Skill Graphs for LLM Skill Selection at Scale*
+*(Bai et al., Fudan Univ., NUS & A*STAR — `arXiv:2606.03056v5`, 11/2026 | [PDF](./SkillDAG%20-%20Self-Evolving%20Typed%20Skill%20Graphs%20for%20LLM%20Skill%20Selection%20at%20Scale%20%282606.03056%29.pdf))*
 
-| Công trình (Hội nghị / Năm) | Cách họ làm PoV / PoC | Điểm giới hạn họ CHƯA GIẢI QUYẾT (Chỗ đóng góp của mình đứng vào) |
-| :--- | :--- | :--- |
-| **FaultLine**<br>*(Columbia & Microsoft, 07/2025 – `arXiv:2507.15241`)* | Tái hiện 1-day CVE (Java/C/C++): LLM đọc tĩnh Data-flow + Branch conditions rồi đoán input chạy Docker. | LLM tự nhẩm điều kiện bằng chữ (không có Z3, không có vết runtime) nên trên C/C++ chỉ giải được **`1/30`** ca; chỉ test lỗi có thật 100%, bước cuối vẫn phải **duyệt tay**. |
-| **COTTONTAIL** *(IEEE S&P 2026)* & **IntOAgent** *(ASE 2026)* | Kết hợp LLM với Concolic (`SymCC`) hoặc Range Analysis cho C/C++. | **Khóa chết vào trình biên dịch C/C++ (`SymCC`)** hoặc chỉ giải **1 loại lỗi duy nhất (Integer Overflow C/C++)**; không chạy được trên Python, Rust, JS/TS, Java, Go, PHP hay lỗi Web/Auth/Logic. |
-| **DrillAgent**<br>*(UIUC, 02/2026 – `arXiv:2602.13574`)* | Tái hiện 1-day CVE C/C++: dùng `llvm-cov` tìm `useful_tcs` rồi dùng `ASan/UBSan` kích nổ crash. | **Đóng cứng cho lỗi bộ nhớ C/C++** (phụ thuộc cờ biên dịch LLVM + ASan); không có bộ giải Z3 cho ràng buộc hẹp; không lọc giả thuyết sai khi săn Zero-day. |
-| **PoC-Adapt**<br>*(UIT, 04/2026 – `arXiv:2604.06618`)* | Tái hiện 1-day CVE/GHSA (có sẵn mô tả + patch): dùng RL (DDQN) chọn tool + so `S_pre` vs `S_post` của **1 lần chạy đơn lẻ**. | Không có giải ràng buộc Z3 & vết đường đi bên trong nên đạt **`0%` ở Deserialization (CWE-502)**, **`4.3%` ở lỗi Medium**; chỉ kiểm tra 1 lần chạy đơn lẻ trên CVE đã biết có sẵn patch, chưa chống được gọi lậu internal API khi săn Zero-day không có bản vá. |
-| **AnyPoC**<br>*(UIUC, 04/2026 – `arXiv:2604.11950`)* | Thẩm định báo cáo lỗi đa ngôn ngữ: Generator tự mò PoC (có quyền bỏ cuộc `⊥`) + LLM Checker chạy lại ở workspace sạch. | Generator mò hoàn toàn bằng LLM (không Z3, không dẫn đường) nên **bỏ cuộc trên ~48% lỗi thật** (với Codex); Checker vẫn dùng LLM đọc **1 log chạy đơn lẻ** thay vì đối chứng nhân quả `I_benign vs I_attack` gắn `target_pid` (vẫn lọt `12/96` ca giả trên Claude). |
-| **Revelio**<br>*(UC Berkeley, 06/2026 – `arXiv:2606.22263`)* | Săn lỗi toàn repo C/C++: model rẻ đặt giả thuyết + model mạnh sinh PoV chấm bằng `ASan/UBSan` qua OSS-Fuzz harness. | Nhóm tác giả (Wagner, Song, Sen) tự nêu rõ trong *Limitations*: **bó tay với lỗi logic nghiệp vụ và mọi ngôn ngữ/lỗ hổng không có Sanitizer hoặc không có sẵn fuzz harness**. |
-| **From Runnable to Verifiable**<br>*(CAS, 08/2026 – `arXiv:2608.09567`)* | Kiểm toán độc lập **104 bài báo** sinh PoC bằng LLM/Agent (2023–2026). | Chỉ ra khủng hoảng (**`66.7%` PoC nổ giả cả trên bản đã vá**, **`37%` nổ ngay trên input lành tính**), chưa xây hệ thống sinh & xác thực PoV tự động giải quyết khủng hoảng này. |
+#### 8.1 Họ làm gì & Kiến trúc
+Thay vì giấu đồ thị trong bộ truy xuất đóng hộp, **SkillDAG** phơi bày **Đồ thị Skill có Kiểu cạnh `G=(V, E, τ)`** trực tiếp thành giao diện truy vấn 3 kênh & cập nhật trực tuyến có 3 bất biến cấu trúc:
+
+```
+[5 Loại cạnh có ngữ nghĩa rõ ràng]:
+  • depends_on(A, B)    (có hướng, bắc cầu, KHÔNG CHU TRÌNH): A bắt buộc cần tiền điều kiện B
+  • specializes(D, A)   (có hướng, bắc cầu, KHÔNG CHU TRÌNH): ưu tiên D chuyên biệt hơn A tổng quát
+  • composes_with(A, B) (đối xứng): dùng chung hiệu quả hơn dùng lẻ
+  • similar_to(A, B)    (đối xứng): tương đương chức năng (chọn 1 cho gọn context)
+  • conflicts_with(A,B) (đối xứng, CHỈ PHÁT HIỆN ONLINE!): dùng chung làm hỏng -> KHÔNG duyệt qua, chỉ trả làm tín hiệu CẮT TỈA 1-hop!
+
+[Cold-Start Dual-View Embedding]:
+  • e_self(v):  mô tả bản thân skill làm gì
+  • e_needs(v): HyDE mô tả skill CẦN tiền điều kiện gì -> nối cầu vượt miền (vd. PoV ASan *needs* Build ASan)!
+
+[Giao diện truy vấn 3 kênh tách biệt `search(q, K=5, D=2)` + `show(id)`]:
+  1. matches   (top-K cosine trên e_self)
+  2. neighbors (BFS 2 chiều tới độ sâu D trên 4 cạnh dương, giữ rõ đường đi & loại cạnh)
+  3. conflicts (đúng 1-hop `conflicts_with` dính vào matches -> cảnh báo né xung đột)
+
+[Tiến hóa trực tuyến 2 bước]: `propose-edge` (xem trước) ──► `edit-edge` (commit kèm reason, task_id, timestamp)
+  Kiểm cứng 3 BẤT BIẾN: (1) Acyclicity trên xương sống, (2) Non-contradiction (cấm vừa conflict vừa dương), (3) Append-only Rollback log!
+```
+
+#### 8.2 Số liệu Thực nghiệm & Ablation Cốt lõi
+- **SkillsBench (Table 1, quy mô 1,000 skill) & ALFWorld:**
+  - *MiniMax-M2.7:* SkillsBench **`27.3%`** (vs GoS `18.7%` **`+8.6 pp`**, Vector `10.4%`); Ret@5 **`78.2%`** (vs Vector `10.8%`!). ALFWorld **`67.1%`** (vs GoS `52.9%` **`+14.3 pp`**).
+  - *gpt-5.2-codex:* SkillsBench **`36.8%`** (vs GoS `34.4%`, Vector `21.5%`); Ret@1 **`70.1%`** (vs GoS `50.6%`).
+- **Mở rộng quy mô 10× (Fig. 3b, 200 → 2,000 skill):** SkillDAG giữ Ret@5 phẳng **`78.2% → 74.7%`** (`-3.5 pp`), trong khi GoS (PPR) tụt xuống `60.9%` (Ret@1 chỉ còn `42.5%` vs SkillDAG `58.6%`).
+- **Ablation tiến hóa trực tuyến (Fig. 4a, ALFWorld):** Flat Vector `62.14%` → Frozen Graph `63.57%` (`+1.43 pp`) → **SkillDAG + Online Edits `67.14%`** (**`+5.00 pp`**).
+- **Bảo toàn đơn điệu (Table 2, §4.3, 316 truy vấn):** Sau khi thêm `+27` cạnh trực tuyến (`2,359 → 2,386`), Mean GT/query tăng `1.915 → 1.984` và **`0` truy vấn bị mất skill đúng** *(lưu ý: tác giả nêu rõ kết quả này đo trên hợp kết quả truy xuất **không cắt ngưỡng**, không phải bảo đảm cho ngân sách context bị cắt top-K)*.
+- **CẢNH BÁO CHI PHÍ & VÒNG LẶP TÌM KIẾM (Table 4 & App B):**
+  - Dùng giao diện tự do `search` làm số input token tăng **`2.43×`** (`21.05M` vs `8.65M` của GoS).
+  - Trong `46` ca thất bại ở ALFWorld, có tới **`32/46` ca (`69.6%`) bị kẹt vòng lặp gọi `search` liên tục mà không chịu hành động!**
+
+#### 8.3 Research Gaps & Giới hạn
+- **Tác giả nêu (Sec 5):** Commit sau 1 lần quan sát đơn lẻ chưa có ngưỡng tin cậy thống kê → ổn định dài hạn là câu hỏi mở.
+- **Lỗ hổng với hệ bảo mật của mình:**
+  1. **Chỉ tiến hóa cạnh, KHÔNG tạo/sửa node:** Khi `repo-builder` phát hiện mẹo build mới hay `pov-generator` tìm ra mẫu khai thác mới, SkillDAG không tạo node mới được.
+  2. **Cạnh nhị phân không trọng số & đơn tác tử:** Không phân biệt được kinh nghiệm tình cờ 1 lần vs mẫu đã thắng 10 lần trên bash/verifier thật; không phân tách góc nhìn theo vai trò agent.
+  3. **Bẫy vòng lặp `search` (`32/46` ca lỗi):** Phải chặn ngân sách gọi truy vấn (hoặc ưu tiên đẩy chủ động `Pre-Run` + `On-Error` thay vì để LLM tự gọi `search` không giới hạn!).
+
+#### 8.4 Kỹ thuật Kế thừa ("Đứng trên vai")
+- **5 kiểu cạnh rõ nghĩa (đặc biệt `depends_on` và `conflicts_with` chỉ sinh từ thực thi online!)** — cực chuẩn cho xung đột thực tế như `-fsanitize=address` xung đột `-fsanitize=memory` hay phiên bản thư viện/Python.
+- **Dual-view (`e_self` + `e_needs`)** nối cầu liên pha (vd. kinh nghiệm PoV ASan *cần* kinh nghiệm build ASan của `repo-builder`).
+- **3 Bất biến cứng lúc ghi đồ thị** (Phi chu trình, Không tự mâu thuẫn, Log append-only có rollback) + **tách 3 kênh kết quả (`matches` / `neighbors` / `conflicts`)**.
 
 ---
 
-### 3. Tại sao Đóng góp này Rất Có Giá trị? (3 Giá trị Thực chất để Báo cáo)
+## Phần II. Bảng Đối chiếu 8 Bài báo & 8 Khoảng trống Nghiên cứu
 
-1. **Đưa sức mạnh Giải ràng buộc Toán học (Neuro-Symbolic Z3) lên Đa Ngôn Ngữ mà Không bị Nổ Đường Đi:**
-   - Công cụ Symbolic cổ điển chết vì nổ $2^N$ nhánh, kẹt ở hàm băm/giải nén và bị khóa chết vào C/binary. LLM thuần thì giỏi hiểu cấu trúc nhưng dốt tính toán chính xác nên trượt `70%–85%` PoV.
-   - Việc cho **chương trình chạy thật không xâm lấn + LLM chỉ trích điều kiện dọc 1 đường đơn `Entry → Sink` sang `z3-solver` + Python tính xuôi định dạng/hash** lấy trọn ưu điểm của cả hai bên: chạy được trên **mọi ngôn ngữ**, xuyên nhiều file mà độ phức tạp điều kiện chỉ tăng tuyến tính.
+| Bài báo (Năm) | Cấu trúc Tri thức | Học từ Thất bại? | Cập nhật Trực tuyến? | Đa tác tử? | Điểm yếu lớn nhất cho Hệ Săn Lỗi Đa Tác tử |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **A-MEM** *(2025)* | Ghi chú nối dây không nhãn | Không rõ | Có (sửa node cũ) | Không | Không biết dây nào cần làm trước / kỵ nhau; tự sửa ghi chú cũ thiếu Undo dễ hỏng bằng chứng |
+| **G-Memory** *(2025)* | Đồ thị 3 tầng (Bài học/Nhiệm vụ/Log) | Có (đối chứng) | Có | **Có** | Chỉ đưa kinh nghiệm **1 lần lúc đầu**; đang chạy vấp lỗi không tra tiếp được |
+| **ReasoningBank** *(2026)* | Danh sách phẳng `{tiêu đề, nội dung}` | **Có** (`+3.2 pp`) | Có (chỉ nhét thêm) | Không | Không gộp/không xóa cái cũ; lấy `>1` mục bị đá nhau tụt điểm (`49.7% → 44.4%`); tự chấm sai `27.3%` |
+| **EvoSkill** *(2026)* | Thư mục `SKILL.md` + `scripts/` | Chỉ thất bại | Không (offline) | 3-agent | Cần **bộ đề thi có sẵn đáp án** mới chấm được; skill học từ model này sang model khác sập `-15.7 pp` |
+| **SkillNet** *(2026)* | Kho 500K skill + 4 loại mũi tên | Offline | Không (tĩnh) | Không | Đồ thị tĩnh; thiếu mũi tên kỵ nhau; **ép quy trình cứng làm tụt suy luận mở `-6.2 pp`**; rò rỉ đường dẫn cũ `6.4%` |
+| **Trace2Skill** *(2026)* | 1 thư mục `SKILL.md` + `references/` | **Có** (có tool) | Không (batch) | Không | Gom chung 1 file lớn dễ tràn context; cần đáp án chuẩn offline; chỉ đọc log suông đoán sai `57%` |
+| **ANYPoC** *(2026)* | Thư mục `.md` Shared + Project | **Có** (cả 2) | **Có** | Chỉ Generator | Chỉ cho mỗi `PoC Generator` dùng (bỏ quên `builder`, `retriever`); thư mục phẳng thiếu quan hệ; tự chấm cảm tính `-10..+10` |
+| **SkillDAG** *(2026)* | Đồ thị **5 loại cạnh rõ nghĩa** + 3 bất biến | Qua `conflicts_with` | **Có** (chỉ cạnh) | Không | **Chỉ nối cạnh, KHÔNG tạo/sửa node mới**; thả rông AI gọi `search` tốn `2.43×` token và **`32/46` ca thua vì lặp `search`** |
 
-2. **Tạo ra "Trọng tài Xác thực Zero-day Đa Ngôn Ngữ" khi KHÔNG CÓ BẢN VÁ và KHÔNG CÓ ASAN:**
-   - Khi đi tìm Zero-day thực tế trên repo, chưa từng tồn tại bản vá để chạy thử xem lỗi có hết nổ không, và phần lớn lỗ hổng Web/API/Logic/Python/JS/Go/Java không có AddressSanitizer.
-   - Phép kiểm chứng độc lập **`I_benign` (qua Entry → Sink, an toàn) vs. `I_attack` (qua Entry → Sink, phát sinh hậu quả thật trực tiếp trên `target_pid`)** chứng minh chặt chẽ về mặt nhân quả rằng lỗ hổng là thật và khai thác được từ bên ngoài.
+### 8 Khoảng trống (Research Gaps) Cần Giải quyết
+1. **Gap 1 — Không biết cái nào cần làm trước, cái nào kỵ nhau:** *A-MEM*, *ReasoningBank*, *ANYPoC* lưu phẳng hoặc nối dây không nhãn nên AI không biết điều kiện tiên quyết hay xung đột cờ/công cụ.
+2. **Gap 2 — Đang chạy gặp lỗi không tra tiếp được:** *G-Memory*, *ReasoningBank*, *Trace2Skill* chỉ đưa kinh nghiệm 1 lần lúc bắt đầu, đang chạy vấp lỗi mới thì chịu chết.
+3. **Gap 3 — Ép skill cứng làm AI học vẹt & dễ bỏ sót Zero-day:** *SkillNet* (tụt `-6.2 pp` ở suy luận mở) và *EvoSkill* (đổi model sập `-15.7 pp`) cho thấy nhồi quy trình cứng hoặc luật "bỏ qua lỗi" khiến model yếu bỏ dở lỗ hổng thật.
+4. **Gap 4 — Thả rông AI gọi `search` thì tốn token & kẹt vòng lặp tìm kiếm:** *SkillDAG* tăng `2.43×` input token và `32/46` ca thất bại do AI cứ ngồi `search` lòng vòng không chịu làm; ngược lại nếu hệ thống tự đẩy sẵn bừa thì lại dễ **đưa thiếu hoặc đưa nhầm**.
+5. **Gap 5 — Không tạo/sửa thêm kinh nghiệm ngay lúc chạy trực tuyến:** *SkillDAG* không tạo được node mới; *EvoSkill* và *Trace2Skill* phải chạy xong cả đợt lớn offline và đòi bộ đề có đáp án sẵn.
+6. **Gap 6 — Tràn context & các mẹo đá nhau nếu dồn chung 1 file dài:** *Trace2Skill* gom vào 1 `SKILL.md` lớn; *ReasoningBank* chỉ nhét thêm không gộp nên càng lấy nhiều mục càng giảm hiệu quả.
+7. **Gap 7 — Bịa / đoán sai nguyên nhân & bẫy chấm điểm (cả LLM giám khảo lẫn code chấm cứng):** LLM tự chấm/đọc log suông dễ sai (`27.3%–57%`); còn viết code cứng `if/else` để chấm điểm hoặc bắt agent này chấm điểm agent kia lại vừa máy móc vừa rối (vd. ông đọc code tĩnh không biết ông build đúng/sai).
+8. **Gap 8 — Cô lập ở 1 agent & rò rỉ ngữ cảnh dự án cũ sang dự án mới:** *ANYPoC* bỏ quên `repo-builder` và `repo-retriever` (nếu chạy tiếp chunk sau hoặc chạy lại repo cũ, `repo-retriever` vẫn lặp lại lỗi nối sai hàm); *SkillNet* ghi nhận `6.4%` lỗi do rò rỉ đường dẫn dự án cũ.
 
-3. **Dập tắt tận gốc bệnh LLM Bịa PoV Giả (*Reward Hacking*) và Giữ Nguyên Vẹn 100% Mã nguồn Đích:**
-   - Repo `/data` không bị sửa dù chỉ 1 dòng (không lệch hash, không bao giờ làm hỏng build).
-   - Mọi chiêu ăn gian của AI đều bị khóa bằng code Python ở Coordinator: tự `print("VULNERABLE")` hoặc tự chạy lệnh giả trong script bị chặn bởi giám sát gắn đúng `target_pid` + Canary đổi mới lúc chấm; gọi tắt hàm nội bộ bị chặn bởi khóa `Entry Point`; lỗi môi trường hỏng sẵn bị chặn bởi điều kiện `I_benign` phải chạy an toàn.
+---
 
-### 4. Phép đo Thực nghiệm Chứng minh trong Bài báo (Ablation Study)
-1. **Tỷ lệ Sinh PoV Thành công (True-Positive PoV Rate ↑):** Đối sánh *Có Single-Path Z3 + Forward Packing* vs. *LLM sinh PoV thuần* trên tập lỗ hổng đa ngôn ngữ (đặc biệt nhóm điều kiện nhánh sâu, tràn số, định dạng file/giao thức).
-2. **Tỷ lệ Chặn PoV Giả trên Giả thuyết Sai (False-PoV Rejection Rate ↑ / FPR → 0%):** Chạy trên tập trộn lẫn lỗi thật và giả thuyết sai (tương tự giao thức 48 thật / 96 giả của *AnyPoC* và kiểm toán *arXiv:2608.09567*) để chứng minh khóa `target_pid` + đối chứng `(I_benign, I_attack)` triệt tiêu Reward Hacking.
-3. **Chi phí & Số vòng Hội tụ trung bình mỗi PoV đúng (Steps & Cost per Valid PoV ↓):** Đo mức giảm số vòng đoán mò nhờ Z3 giải chính xác nghiệm ngay từ đầu thay vì thử–sai bằng chữ.
+## Phần III. Kiến trúc Đề xuất: **Đồ thị Kinh nghiệm Tự Tiến Hóa dựa trên Bằng chứng Thực thi** *(Đa Tác Tử, Đa Ngôn Ngữ, Không Chấm Điểm `win/fail`)*
+
+> **Câu hỏi nghiên cứu trung tâm:** *Làm thế nào chuyển kinh nghiệm quan sát được trong một repository thành tri thức có thể tái sử dụng giữa các vai trò và repository, đồng thời kiểm soát việc áp dụng sai và ảnh hưởng lên khả năng phát hiện lỗ hổng (recall)?*
+> **Chi tiết đầy đủ (4 ví dụ thực chiến, kế thừa mã nguồn từ `SkillDAG`/`SkillNet`/`ANYPoC`, 7 Patch Diff & I/O thực tế):** xem [docs/PLAN.md](./PLAN.md).
+
+### 1. Sơ đồ Tổng quan
+
+```mermaid
+flowchart LR
+    A["1. Đầu phiên (2-3 dòng)\n• KHÔNG nhồi Mục lục kho shared\n• Chỉ nhắc 1-3 thẻ riêng project:<repo> (nếu có)\n• Báo có công cụ `kb` (tối đa 4 lượt)"]
+    B["2. Tra cứu Google + Wikipedia (`extra_actions`)\n• `kb search`: SQLite FTS5 BM25 (SkillNet) -> Top-10\n  (KHÔNG xóa oan shared; lệch máy -> đẩy xuống + [ENV MISMATCH])\n• `kb show`: mở chi tiết + kéo depends_on + cảnh báo conflicts_with"]
+    C["3. Thực thi & Kiểm chứng giữ đúng vai\n• Coordinator chỉ phân việc & viết báo cáo\n• pov-verifier trực tiếp chạy utils/poc.py (1 benign + 2 attack)\n  Code Python bắt thẳng stdout thật (chống giả mạo)"]
+    D["4. Tiến hóa StackOverflow + Blind Skeptic Critic\n• 1 lượt LLM phiên mới (gỡ THOUGHT, đọc vật chứng nén)\n• Phản biện mở -> ACCEPT / UNSURE / REJECT\n• create / overwrite v1->v2 (so steps_used) / retract\n• Ghi revs/rev_NEW (bất biến) -> đổi CURRENT nguyên tử"]
+
+    A --> B --> C --> D
+    D -.->|"Mount xuyên Docker container sang Repo sau"| A
+```
+
+### 2. Sáu Trụ cột Kiến trúc & Kế thừa Mã nguồn Trực tiếp từ Các Công trình
+
+1. **Một kho đồ thị phẳng đa ngôn ngữ & Tách `shared` vs `project:<repo_key>`:**
+   - Không chia thư mục cứng theo ngôn ngữ (`c/`, `rust/`, `python/`…).
+   - `shared`: chứa tri thức tổng quát dùng chung xuyên repo (**cấm tuyệt đối hardcode đường dẫn cục bộ**).
+   - `project:<repo_key>`: chỉ giữ chi tiết dính đích danh 1 repo (đường dẫn binary, lệnh cấu hình cục bộ) giúp tái sử dụng giữa Flow 1 → Flow N của chính repo đó và tự ẩn khi sang repo khác.
+   - Định danh repo chuẩn hóa lấy trực tiếp từ `.git` (`remote origin` / `root commit` + full 40-char SHA + canonical dirty fingerprint), khắc phục lỗi `host_repo` khi chạy cục bộ qua `run.sh`.
+2. **Truy vấn Google + Wikipedia (`kb` qua `BaseAgent.extra_actions`, kế thừa `SkillNet` + `SkillDAG`):**
+   - **Bỏ nhồi Mục lục `shared` đầu phiên** để mở rộng mượt lên hàng trăm nghìn – triệu thẻ mà đầu phiên chỉ tốn 2–3 dòng.
+   - `kb search <query>`: dùng **SQLite FTS5 `bm25()`** (kế thừa trực tiếp từ `zjunlp/SkillNet` `router/index.py`, đọc `?mode=ro` không cần thư viện ngoài) trả **Top-10 trang khớp nhất**. Không xóa cứng thẻ `shared` khi lệch môi trường (tránh mất tri thức oan): thẻ lệch chỉ bị **đẩy xuống dưới kèm nhãn `[ENV MISMATCH]`** (vẫn có cờ `strict_env_filter` để làm thí nghiệm đối chứng).
+   - `kb show <id>`: mở trang chi tiết kèm liên kết Wikipedia theo **5 loại cạnh của `SkillDAG`** (`depends_on`, `specializes`, `composes_with`, `similar_to`, `conflicts_with`), tự kéo `depends_on` kèm cảnh báo `[INCOMPLETE PREREQUISITE]` sống sót sau bước cắt nếu thiếu tiền điều kiện, và luôn kèm 1 câu nhắc không tin mù quáng vào kinh nghiệm cũ.
+   - Khóa ngân sách `max_kb_calls = 4` (tính lượt trước thực thi) + `max_total_kb_chars` tại `BaseAgent` để triệt tiêu bẫy vòng lặp `search` (`32/46` ca thua) của *SkillDAG*. *(Ghi rõ trung thực: trong kiến trúc 1-container `root` của `run.sh`, đây là interface-level guard cho tác tử hợp tác, chưa phải OS-level sandbox isolation.)*
+3. **5 Loại Cạnh, 4 Bất biến Cấu trúc & Lưu Phiên bản Bất biến (`revs/ + CURRENT`):**
+   - Kế thừa trực tiếp `Ericbai06/SkillDAG` (`graph.py` & `cli.py`) và `zjunlp/SkillNet` (`publish()`):
+     - **Acyclicity** trên `depends_on ∪ specializes`.
+     - **Non-contradiction** trực tiếp + **xung đột bắc cầu** trên chuỗi `depends_on`.
+     - **Scope Isolation** trên cạnh (`project:A` cấm nối sang `project:B`; `shared` cấm `depends_on` sang `project:*`).
+     - **Snapshot nguyên tử & Full Undo:** mỗi lần ghi tạo `revs/rev_NNNNNN/{manifest.json, graph.json, index.sqlite, nodes/*.md}` bất biến (`rev_id` đơn điệu không bao giờ ghi đè sau `undo`), `fsync` rồi đổi con trỏ `CURRENT` bằng 1 lệnh `os.replace` dưới khóa `.kb.lock`.
+4. **Phân tầng Chất lượng Bằng Bằng chứng Thực thi & Cơ chế StackOverflow (0 Công thức Điểm `win/fail`):**
+   - Thừa nhận trung thực **không có tín hiệu tự động nào đúng 100%** (`build READY` có thể biên dịch sai/thiếu tính năng; `PoV` chạy `benign+attack` vẫn có xác suất false positive).
+   - **Tách `scope` với `confidence` + `content_hash`:** Ghi chú mới sau `build READY` chỉ ở mức `provisional` (`compiled_only`); thẻ `shared` mới luôn là `provisional`, chỉ lên `verified` khi có xác nhận độc lập trên `repo_namespace` khác biệt khớp `expected_observation`. Mọi `overwrite`/`merge` đổi `content_hash` (kể cả đổi điều kiện `requires`) tự động hạ về `provisional`.
+   - **Loại bỏ cách giải "đập đầu vào đá" (yếu/cồng kềnh):** Ghi kèm thống kê thực tế (`steps_used`, `tool_errors` từ `ANYPoC/trajectory_compress.py`); khi phát hiện cách giải gọn hơn hẳn → **`overwrite v1 → v2`** thay thế bản cũ (hoặc nối `specializes` đẩy cách gọn lên trước).
+5. **AI Kiểm duyệt Bịt Mắt (*Blind Skeptic Critic*) — Chống tự luyến & Tốn ~1% Token:**
+   - Gộp chung kiểm duyệt và rút kinh nghiệm trong **đúng 1 lượt LLM duy nhất** ở cuối pha (~3,500–4,500 token/lần, chỉ khoảng **~1%** trên repo 2 triệu token).
+   - **Tách phiên gọi LLM mới tinh** (không xóa/sửa lịch sử chat gốc của tác tử), **gỡ sạch phần `THOUGHT` tự khen** (*The Self-Correction Illusion 2026*, *MARCH 2026*), chỉ đưa vật chứng nén thật (`ANYPoC/trajectory_compress.py`, `build.sh`/`script_xxx.py`, `stdout` thật của `utils/poc.py` do `PovVerifierAgent` bắt trực tiếp).
+   - AI tự phản biện mở có trích dẫn vật chứng thật và chốt **`ACCEPT` / `UNSURE` / `REJECT`** (`UNSURE`/`REJECT` → bỏ qua không ghi; nếu phát hiện thẻ cũ gây sai → `overwrite` thêm `Caveat` hoặc `retract` ẩn khỏi kết quả search).
+6. **Luật "Chỉ Mở Đường" & Chống Rò rỉ Dòng Xuất xứ (`D3 Transitive Lineage`):**
+   - Kinh nghiệm chỉ gợi ý hướng kiểm tra mở rộng, **không bao giờ được dùng làm điều kiện tự loại bỏ ứng viên lỗ hổng**; tác động thực tế lên Recall được đo bằng thực nghiệm.
+   - Mọi thẻ kế thừa đầy đủ `provenance.lineage_sources` qua mọi lần `overwrite`/`merge`, loại tuyệt đối nguồn cấm (`test/query` hoặc commit khác của repo đang chấm) **trước** mọi bước xếp hạng/xuất cạnh trên cả 5 chế độ.
+
+### 3. Bảng Đối chiếu: Giải quyết Trọn bộ 8 Khoảng trống
+
+| Gap | Cách giải quyết trực tiếp |
+| :-: | :--- |
+| **Gap 1** *(Trước/sau/kỵ nhau)* | 5 loại cạnh `SkillDAG` + 4 bất biến (gồm xung đột bắc cầu trên `depends_on` & cảnh báo `[INCOMPLETE PREREQUISITE]` sống sót sau cắt). |
+| **Gap 2** *(Gặp lỗi giữa chừng)* | Action đọc `kb` (`search` / `show`) hoạt động suốt phiên chạy thông qua `BaseAgent.extra_actions`. |
+| **Gap 3** *(Học vẹt / sót Zero-day)* | Triển khai Đợt 1 cho Builder/PoV trước; Đợt 2 chỉ Mở Đường, memory không bao giờ tự loại candidate, đo trực tiếp số ca Regression. |
+| **Gap 4** *(Scale triệu thẻ vs Lặp `search`)* | Bỏ nhồi Mục lục `shared`; dùng SQLite FTS5 BM25 kiểu Google (`kb search` Top-10, không xóa oan `shared`) + khóa cứng `max_kb_calls = 4` & `max_total_kb_chars`. |
+| **Gap 5** *(Cập nhật trực tuyến)* | Tiến hóa kiểu StackOverflow trực tuyến (`create`, `overwrite v1→v2`, `merge`, `retract`, 5 cạnh) lưu vào `revs/ + CURRENT` nguyên tử. |
+| **Gap 6** *(Tràn context & Cách giải cồng kềnh)* | Thẻ nguyên tử 1 mệnh đề tải theo nhu cầu + `overwrite` thay thế cách giải yếu/nhiều bước bằng cách giải gọn dựa trên `steps_used`/`tool_errors`. |
+| **Gap 7** *(Ảo giác tự chấm & Giới hạn code verify)* | Bỏ chấm điểm `win/fail` và bỏ phụ thuộc hoàn toàn vào verify cứng; dùng **Blind Skeptic Critic** tách phiên bịt mắt `THOUGHT` + `ACCEPT/UNSURE/REJECT` + `provisional→verified` gắn `content_hash` + `Caveat`/`retract`. |
+| **Gap 8** *(Cô lập 1 agent & Rò rỉ repo cũ)* | Kho phẳng đa ngôn ngữ (`manifests` + top `extensions` + `tools`), định danh `repo_key` full SHA + dirty fingerprint, tách `shared` vs `project:<repo_key>`, và `D3` lineage. |
+
+---
+
+## Phần IV. Lộ trình Triển khai 2 Đợt & Thiết kế Thực nghiệm Chuẩn NCKH
+
+### 1. Lộ trình 2 Đợt
+- **Đợt 1 (Ưu tiên triển khai & kiểm chứng trước):** Bật cho **`repo-builder`** và **`pov-generator` / `pov-verifier`** (gồm nâng cấp ngữ nghĩa `utils/poc.py`, bắt `stdout` thật trong `PovVerifierAgent`, lõi `tools/kb.py` kế thừa `SkillDAG`+`SkillNet`, `BaseAgent` action `kb`, và `utils/evolve.py` kèm bộ test tự động toàn bộ bất biến & crash/recovery).
+- **Đợt 2 (Mở công tắc sau khi kiểm định chất lượng thẻ Đợt 1):** Mở sang **`repo-retriever`**, **`vuln-analyzer`**, **`vuln-debator`** kèm đo đối chứng Vulnerability Recall và số ca Regression.
+
+### 2. Thiết kế Thực nghiệm (2 Protocol Tách biệt × 5 Chế độ)
+
+**Bất biến đánh giá `D3`:** Áp dụng đồng nhất hàng rào chống nhiễm nguồn `test/query` và nguồn từ commit khác của chính repo đang chấm cho **MỌI chế độ**. Tách tập `train / validation / test` theo đơn vị độc lập (**repo hoặc họ lỗ hổng**).
+
+| Chế độ (`kb_mode`) | Đọc KB | Ghi KB | 5 cạnh `SkillDAG` | Cổng kiểm soát đề xuất (Blind Skeptic Critic + `env_match` cảnh báo/đẩy xuống + `provisional→verified` gắn `content_hash`) | Câu hỏi được trả lời |
+|---|---|---|---|---|---|
+| `off` | Không | Không | Không | Không | Mốc gốc không memory |
+| `flat` | Có (cùng seed & budget) | Tùy protocol | Không | Không | Riêng nội dung thẻ đóng góp gì? |
+| `graph-static` | Có (cùng seed & budget) | Không (`readonly=True`) | **Có** | Không | Cấu trúc 5 loại cạnh đóng góp gì? |
+| `graph-evolve` | Có | **Có** (chỉ bước học) | **Có** | **Tắt** (ghi thô không cổng kiểm soát) | Tiến hóa thô không kiểm soát tốt hay hại? |
+| `graph-evolve-gated` | Có | **Có** (chỉ bước học) | **Có** | **Bật đủ** (toàn bộ cơ chế đề xuất) | Cơ chế kiểm soát đề xuất có đáng giá không? |
+
+- **Protocol 1 — Đánh giá Chuyển giao (`Transfer Evaluation`):** Xây seed từ `train`, chọn tham số trên `validation` (`flat` và `graph-static` dùng chung cùng 1 bộ seed cards); ở pha `test`, **TẤT CẢ các chế độ đóng băng tuyệt đối (`readonly=True`, cùng `pinned_rev`, cùng ngân sách, cùng hàng rào `D3`)**. Tách 3 kịch bản: *(a) cùng repo các flow sau, (b) repo chưa thấy cùng hệ sinh thái, (c) repo khác ngôn ngữ cùng cơ chế lỗi*.
+- **Protocol 2 — Tiến hóa Trực tuyến (`Online Evolution`):** Công bố trước rõ ràng từng bước là **`train/support`** (được ghi, chạy nhiều thứ tự đảo ngẫu nhiên) hay **`test/query`** (`readonly=True` trên `pinned_rev` tương ứng, cấm ghi ngược, giữ nguyên `D3`).
+- **Bộ chỉ số đo trung thực (không dùng số thẻ hay số lần `show` làm bằng chứng thông minh):**
+  1. **Unique Confirmed Vulns** (khử trùng theo `utils/dedup.py`) dưới cùng ngân sách.
+  2. **Vulnerability Recall** (trên benchmark có ground-truth) & **Số ca Regression** (bản `off` tìm được nhưng bật memory lại bỏ sót) & **Retrieval Recall** (trên tập gán nhãn dùng log `pre_cut`/`post_cut`).
+  3. **Build Success, PoV Success, Thời gian & Full End-to-End Cost** (tính cả chi phí `evolve`, retry, kiểm chứng).
+  4. **Tỷ lệ thẻ sai/gây hại (`misleading card rate`), thẻ tái sử dụng thành công, và khoảng bất định** tổng hợp theo đơn vị độc lập (**repo / họ lỗ hổng**).
