@@ -1,6 +1,6 @@
 {
   "source": "wstg",
-  "title": "OWASP Web Security Testing Guide",
+  "title": "OWASP web security testing guide",
   "license": "CC-BY-SA-4.0",
   "license_url": "https://raw.githubusercontent.com/OWASP/wstg/master/LICENSE",
   "source_url": "https://raw.githubusercontent.com/OWASP/wstg/master/checklists/checklist.json",

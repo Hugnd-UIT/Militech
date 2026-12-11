@@ -1,7 +1,7 @@
 {
   "source": "cwe",
-  "title": "MITRE Common Weakness Enumeration",
-  "license": "MITRE CWE Terms of Use",
+  "title": "MITRE CWE",
+  "license": "MITRE CWE Terms of use",
   "license_url": "https://cwe.mitre.org/about/termsofuse.html",
   "source_url": "https://cwe.mitre.org/data/csv/1000.csv",
   "retrieved_at": "2026-11-24",
