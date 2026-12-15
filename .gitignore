@@ -5,6 +5,8 @@ outputs/
 repos/
 
 benchmark/vulngym/repos/
+knowledge/context
+
 .agents/
 .venv/
 tmp.txt
